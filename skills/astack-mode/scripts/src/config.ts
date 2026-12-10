@@ -1,0 +1,138 @@
+/**
+ * アプリの .astack/verify.json を読む。形が違えばどこが違うかを言って止まる。
+ */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+export interface Handle {
+  readonly role: string;
+  readonly name: string;
+  readonly exact?: boolean;
+}
+
+export type UserAuth =
+  | { readonly kind: 'button'; readonly path: string; readonly button: string }
+  | { readonly kind: 'storageState'; readonly file: string };
+
+export type Action = 'fill' | 'click' | 'check' | 'uncheck' | 'select';
+
+export interface WriteStep extends Handle {
+  readonly action: Action;
+  /** `{value}` は検証ごとの一意な文字列に置き換える。 */
+  readonly value?: string;
+}
+
+export interface TwoUsersScenario {
+  readonly id: string;
+  readonly path: string;
+  readonly writers: readonly string[];
+  readonly readers: readonly string[];
+  readonly denied: readonly string[];
+  readonly write: WriteStep;
+  readonly timeoutMs: number;
+}
+
+export interface VerifyConfig {
+  readonly file: string;
+  readonly users: Readonly<Record<string, UserAuth>>;
+  readonly twoUsers: readonly TwoUsersScenario[];
+  readonly raw: Readonly<Record<string, unknown>>;
+}
+
+export class ConfigError extends Error {}
+
+type Json = Record<string, unknown>;
+
+function isObject(value: unknown): value is Json {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function str(value: unknown, where: string): string {
+  if (typeof value !== 'string' || value === '') throw new ConfigError(`${where} は空でない文字列にする`);
+  return value;
+}
+
+export function strings(value: unknown, where: string): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) {
+    throw new ConfigError(`${where} は文字列の配列にする`);
+  }
+  return value as string[];
+}
+
+export function handle(value: unknown, where: string): Handle {
+  if (!isObject(value)) throw new ConfigError(`${where} は { role, name } にする`);
+  return {
+    role: str(value.role, `${where}.role`),
+    name: str(value.name, `${where}.name`),
+    ...(typeof value.exact === 'boolean' ? { exact: value.exact } : {}),
+  };
+}
+
+const ACTIONS: readonly Action[] = ['fill', 'click', 'check', 'uncheck', 'select'];
+
+export function writeStep(value: unknown, where: string): WriteStep {
+  const base = handle(value, where);
+  const json = value as Json;
+  const action = json.action ?? 'fill';
+  if (!ACTIONS.includes(action as Action)) throw new ConfigError(`${where}.action は ${ACTIONS.join(' / ')} のどれか`);
+  const step: WriteStep = { ...base, action: action as Action };
+  if (json.value !== undefined) return { ...step, value: str(json.value, `${where}.value`) };
+  if (action === 'fill' || action === 'select') throw new ConfigError(`${where}.value が要る`);
+  return step;
+}
+
+function user(value: unknown, where: string, base: string): UserAuth {
+  if (!isObject(value)) throw new ConfigError(`${where} は { button } か { storageState } にする`);
+  if (typeof value.storageState === 'string') return { kind: 'storageState', file: path.resolve(base, value.storageState) };
+  return { kind: 'button', path: typeof value.path === 'string' ? value.path : '/', button: str(value.button, `${where}.button`) };
+}
+
+export function parseConfig(json: unknown, file: string): VerifyConfig {
+  if (!isObject(json)) throw new ConfigError(`${file} はオブジェクトにする`);
+  const base = path.dirname(path.dirname(file));
+  if (!isObject(json.users)) throw new ConfigError('users が要る');
+  const users: Record<string, UserAuth> = {};
+  for (const [name, value] of Object.entries(json.users)) users[name] = user(value, `users.${name}`, base);
+  const known = (names: readonly string[], where: string): readonly string[] => {
+    for (const name of names) if (!(name in users)) throw new ConfigError(`${where} の ${name} が users に無い`);
+    return names;
+  };
+  const list = json.twoUsers ?? [];
+  if (!Array.isArray(list)) throw new ConfigError('twoUsers は配列にする');
+  const twoUsers = list.map((item: unknown, index): TwoUsersScenario => {
+    const where = `twoUsers[${index}]`;
+    if (!isObject(item)) throw new ConfigError(`${where} はオブジェクトにする`);
+    const writers = known(strings(item.writers, `${where}.writers`), `${where}.writers`);
+    const readers = known(strings(item.readers, `${where}.readers`), `${where}.readers`);
+    const denied = known(strings(item.denied, `${where}.denied`), `${where}.denied`);
+    if (writers.length + readers.length < 2) {
+      throw new ConfigError(`${where} は writers と readers を合わせて 2 人以上にする。1 人では届いたことの証拠にならない`);
+    }
+    return {
+      id: str(item.id, `${where}.id`),
+      path: str(item.path, `${where}.path`),
+      writers,
+      readers,
+      denied,
+      write: writeStep(item.write, `${where}.write`),
+      timeoutMs: typeof item.timeoutMs === 'number' ? item.timeoutMs : 15_000,
+    };
+  });
+  return { file, users, twoUsers, raw: json };
+}
+
+export function configPath(app: string): string {
+  return path.join(path.resolve(app), '.astack', 'verify.json');
+}
+
+export function loadConfig(app: string): VerifyConfig {
+  const file = configPath(app);
+  let json: unknown;
+  try {
+    json = JSON.parse(readFileSync(file, 'utf8'));
+  } catch (error) {
+    throw new ConfigError(`${file} を読めない: ${String(error)}`);
+  }
+  return parseConfig(json, file);
+}

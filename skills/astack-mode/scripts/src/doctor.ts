@@ -112,7 +112,7 @@ function upwindDocs(version: string): DocsRef {
 
 function checkUpwind(app: string, installed: Record<string, string | null>, next: string | null): { checks: Check[]; docs: DocsRef | null } {
   const versions = SUPPORT.upwind.packages
-    .map((name) => [name, installedVersion(app, name)] as const)
+    .map((name): readonly [string, string | null] => [name, installedVersion(app, name)])
     .filter((entry): entry is readonly [string, string] => entry[1] !== null);
   for (const [name, version] of versions) installed[name] = version;
   if (versions.length === 0) {

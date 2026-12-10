@@ -27,9 +27,12 @@ poteto-mode の Non-negotiables に次を足します。
 
 ## 完了の前に通す検証
 
+検証の動かし方は `../astack-verify/SKILL.md` にあります。
+
 | 変えたもの | 通す検証 |
 | -- | -- |
 | どれでも | `astack doctor` |
+| state、setter、表示するもの | `astack verify two-users` |
 
 ## 原則
 

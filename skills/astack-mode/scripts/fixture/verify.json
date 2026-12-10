@@ -1,0 +1,17 @@
+{
+  "users": {
+    "alice": { "path": "/", "button": "Alice としてサインイン" },
+    "bob": { "path": "/", "button": "Bob としてサインイン" },
+    "carol": { "path": "/", "button": "Carol としてサインイン" }
+  },
+  "twoUsers": [
+    {
+      "id": "todo-title",
+      "path": "/projects/p1?filter=all&todo=t1",
+      "writers": ["alice", "bob"],
+      "readers": [],
+      "denied": ["carol"],
+      "write": { "role": "textbox", "name": "タイトル", "action": "fill", "value": "{value}" }
+    }
+  ]
+}

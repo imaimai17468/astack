@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { test } from 'node:test';
+
+import { ConfigError, parseConfig } from '../src/config.ts';
+
+const FILE = '/app/.astack/verify.json';
+
+const fixture = JSON.parse(readFileSync(path.join(import.meta.dirname, '..', 'fixture', 'verify.json'), 'utf8')) as Record<
+  string,
+  unknown
+>;
+
+test('fixture の verify.json を読める', () => {
+  const config = parseConfig(fixture, FILE);
+  assert.deepEqual(Object.keys(config.users), ['alice', 'bob', 'carol']);
+  assert.equal(config.twoUsers[0]?.write.action, 'fill');
+  assert.equal(config.twoUsers[0]?.timeoutMs, 15_000);
+});
+
+test('storageState は .astack の親からの相対で読む', () => {
+  const config = parseConfig({ users: { dave: { storageState: '.astack/users/dave.json' } } }, FILE);
+  assert.deepEqual(config.users.dave, { kind: 'storageState', file: '/app/.astack/users/dave.json' });
+});
+
+test('1 人だけのシナリオは断る', () => {
+  const json = {
+    users: { alice: { button: 'A' } },
+    twoUsers: [{ id: 'x', path: '/', writers: ['alice'], readers: [], denied: [], write: { role: 'textbox', name: 'T', value: '{value}' } }],
+  };
+  assert.throws(() => parseConfig(json, FILE), (error: unknown) => error instanceof ConfigError && /2 人以上/.test(error.message));
+});
+
+test('users に無い人を断る', () => {
+  const json = {
+    users: { alice: { button: 'A' } },
+    twoUsers: [{ id: 'x', path: '/', writers: ['alice', 'bob'], write: { role: 'textbox', name: 'T', value: 'v' } }],
+  };
+  assert.throws(() => parseConfig(json, FILE), /bob が users に無い/);
+});
+
+test('fill に value が無ければ断る', () => {
+  const json = {
+    users: { alice: { button: 'A' }, bob: { button: 'B' } },
+    twoUsers: [{ id: 'x', path: '/', writers: ['alice', 'bob'], write: { role: 'textbox', name: 'T' } }],
+  };
+  assert.throws(() => parseConfig(json, FILE), /value が要る/);
+});
