@@ -1,0 +1,109 @@
+name: upstream
+
+# 毎晩、reactive-state と Upwind と pstack の上流を取り、雛形と検証がまだ通るかを確かめる（設計 12 章）。
+# 落ちたら上流の変更で astack の対応表か雛形か検証を直す必要がある。手で動かすときは workflow_dispatch。
+
+on:
+  schedule:
+    - cron: '0 18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reactive-state-main:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "APP=$RUNNER_TEMP/app" >> "$GITHUB_ENV"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.15.0
+      - run: pnpm install --frozen-lockfile
+      - name: reactive-state の main のコミット
+        run: |
+          SHA=$(git ls-remote https://github.com/arkorlab/reactive-state.git refs/heads/main | cut -f1)
+          echo "REACTIVE_STATE_SHA=$SHA" >> "$GITHUB_ENV"
+          echo "reactive-state main: $SHA（astack が確かめたのは $(node -e "console.log(JSON.parse(require('fs').readFileSync('template/astack/stack.json')).reactiveState.ref)")）" >> "$GITHUB_STEP_SUMMARY"
+      - run: git clone --depth 1 https://github.com/backnotprop/pstack.git ~/.agents/skills/pstack
+      - name: 雛形を作り reactive-state を main にする
+        run: |
+          node packages/create-astack/index.mjs "$APP" --local . --skip-install --no-git
+          node -e "const f='$APP/astack/stack.json';const s=JSON.parse(require('fs').readFileSync(f));s.reactiveState.ref=process.env.REACTIVE_STATE_SHA;delete s.reactiveState.contentHash;require('fs').writeFileSync(f,JSON.stringify(s,null,2)+'\n')"
+          cd "$APP"
+          ASTACK_LOCAL="$GITHUB_WORKSPACE" node astack/bin/sync.mjs
+          ASTACK_LOCAL="$GITHUB_WORKSPACE" pnpm install
+          node astack/vendor/astack/cli/src/cli.ts rules
+          git init -q && git add -A && git -c user.name=ci -c user.email=ci@localhost commit -qm app
+      - run: sudo apt-get update
+      - run: node "$APP/node_modules/playwright-core/cli.js" install --with-deps chromium
+      - working-directory: ${{ env.APP }}
+        run: pnpm astack doctor
+      - working-directory: ${{ env.APP }}
+        run: pnpm check
+      - working-directory: ${{ env.APP }}
+        run: pnpm build
+      - working-directory: ${{ env.APP }}
+        run: pnpm astack verify
+      - name: fixture も main で
+        run: |
+          pnpm -s astack fixture "$RUNNER_TEMP/fixture" --ref "$REACTIVE_STATE_SHA"
+          pnpm -s astack launch --app "$RUNNER_TEMP/fixture" --port 3200 --fresh
+          pnpm -s astack verify two-users --app "$RUNNER_TEMP/fixture"
+          pnpm -s astack verify matrix --app "$RUNNER_TEMP/fixture"
+          pnpm -s astack cleanup --app "$RUNNER_TEMP/fixture"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upstream-evidence
+          path: |
+            ${{ env.APP }}/.astack/evidence
+            ${{ env.APP }}/.astack/run/dev.log
+          if-no-files-found: ignore
+
+  formal-main:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.15.0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci --prefix formal --no-audit --no-fund
+      - name: reactive-state の main で形式検証を回す
+        run: |
+          git clone -q https://github.com/arkorlab/reactive-state.git "$RUNNER_TEMP/reactive-state"
+          (cd "$RUNNER_TEMP/reactive-state" && npx -y pnpm@$(node -e "console.log(require('./package.json').packageManager.split('@')[1].split('+')[0])") install --frozen-lockfile)
+          node formal/run.ts --reactive-state "$RUNNER_TEMP/reactive-state"
+
+  upwind-and-pstack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.15.0
+      - name: Upwind の新しい版
+        run: |
+          PINNED=$(node -e "console.log(require('./template/package.json').devDependencies.upwind)")
+          LATEST=$(npm view upwind version)
+          echo "Upwind: 雛形 $PINNED、npm $LATEST" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$PINNED" != "$LATEST" ]; then echo "::warning::Upwind $LATEST が出ている。対応表と雛形を上げる（Upgrade のプレイブック）"; fi
+      - name: pstack の版とスキルの名前の重なり
+        run: |
+          git clone -q --depth 1 https://github.com/backnotprop/pstack.git "$RUNNER_TEMP/pstack"
+          TESTED=$(node -e "const s=require('fs').readFileSync('packages/verify/src/support.ts','utf8');console.log(/pstack:\s*\{\s*tested:\s*'([^']+)'/.exec(s)[1])")
+          LATEST=$(node -e "console.log(require('$RUNNER_TEMP/pstack/.cursor-plugin/plugin.json').version)")
+          echo "pstack: 確かめた $TESTED、上流 $LATEST" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$TESTED" != "$LATEST" ]; then echo "::warning::pstack $LATEST が出ている。astack-mode と doctor の確かめた版を見直す"; fi
+          for dir in skills/*/; do
+            name=$(basename "$dir")
+            if [ -d "$RUNNER_TEMP/pstack/skills/$name" ]; then echo "::error::astack の $name が pstack のスキルと同じ名前"; exit 1; fi
+          done
