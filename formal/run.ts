@@ -4,7 +4,7 @@
  *   node formal/run.ts                         すべて
  *   node formal/run.ts --only RowChanged       名前に RowChanged を含む検査だけ
  *   node formal/run.ts --app <src> --expect <expect.json>
- *                                       アプリ用のモデルを作って確かめる (fixture の代わりに)
+ *                                       アプリ用のモデルを作って確かめる (fixture と雛形の代わりに)
  *   node formal/run.ts --list                  検査の一覧
  *
  * 順番: 道具 (Java と tla2tools.jar) -> TLA+ のモデル -> アプリ用のモデル -> コンパイラの性質。
@@ -15,7 +15,8 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { applyVariant, FIXTURE_VARIANTS } from './src/app-model/fixture-variants.ts';
-import { generateAppModel, type Property, readExpectation } from './src/app-model/generate.ts';
+import { generateAppModel, propertiesOf, type Property, readExpectation } from './src/app-model/generate.ts';
+import { TEMPLATE_VARIANTS } from './src/app-model/template-variants.ts';
 import { UnsupportedError } from './src/app-model/translate.ts';
 import { type Expectation, discoverModelChecks, judge } from './src/checks.ts';
 import { brokenCompilerCopy, runCompilerProperty } from './src/compiler/property.ts';
@@ -26,6 +27,9 @@ import { ensureJava, ensureTlaTools } from './src/tools.ts';
 const ROOT = import.meta.dirname;
 const MODELS = path.join(ROOT, 'models');
 const FIXTURE_EXPECT = path.join(ROOT, 'app', 'next-project-todo.expect.json');
+/** create-astack の雛形。アプリ用のモデルの生成器をこれでも確かめる。 */
+const TEMPLATE_SRC = path.join(ROOT, '..', 'template', 'src');
+const TEMPLATE_EXPECT = path.join(ROOT, 'app', 'astack-template.expect.json');
 
 interface Outcome {
   readonly id: string;
@@ -72,15 +76,20 @@ async function main(): Promise<number> {
   });
   const selected = (id: string): boolean => values.only === undefined || id.includes(values.only);
   const modelChecks = discoverModelChecks(MODELS).filter((check) => selected(check.id));
+  type Variant = (typeof FIXTURE_VARIANTS)[number];
   const appChecks = [
-    { id: 'AppPermissions_fixture', variant: null as (typeof FIXTURE_VARIANTS)[number] | null },
+    { id: 'AppPermissions_fixture', variant: null as Variant | null },
     ...FIXTURE_VARIANTS.map((variant) => ({ id: `AppPermissions_broken_${variant.id}`, variant })),
+  ].filter((check) => values.app === undefined && selected(check.id));
+  const templateChecks = [
+    { id: 'AppPermissions_template', variant: null as Variant | null },
+    ...TEMPLATE_VARIANTS.map((variant) => ({ id: `AppPermissions_template_broken_${variant.id}`, variant })),
   ].filter((check) => values.app === undefined && selected(check.id));
   const compilerChecks = ['CompilerNoServerValues', 'CompilerNoServerValues_broken_reads'].filter((id) => values.app === undefined && !values['skip-compiler'] && selected(id));
 
   if (values.list) {
     for (const check of modelChecks) log(`${check.id}: ${describe(check.expect)} ${check.description}`);
-    for (const check of appChecks) log(`${check.id}: ${check.variant === null ? '通る' : `${check.variant.invariant} が破れる (broken) ${check.variant.description}`}`);
+    for (const check of [...templateChecks, ...appChecks]) log(`${check.id}: ${check.variant === null ? '通る' : `${check.variant.invariant} が破れる (broken) ${check.variant.description}`}`);
     for (const id of compilerChecks) log(`${id}: ${id.includes('broken') ? '漏れが見つかる (broken)' : '通る'}`);
     return 0;
   }
@@ -96,11 +105,45 @@ async function main(): Promise<number> {
 
   if (values.app !== undefined) {
     if (values.expect === undefined) throw new Error('--app には --expect が要る');
-    const model = generateAppModel({ srcDir: path.resolve(values.app), expectation: readExpectation(values.expect) });
-    const result = await runTlc({ java, jar, model: { name: 'AppPermissions.tla', text: model.tla }, config: { name: 'AppPermissions.cfg', text: model.cfg } });
-    writeFileSync(path.join(result.workDir, 'AppPermissions.tla'), model.tla);
-    for (const write of model.covered) log(`        ${write.file}:${write.line} ${write.component} -> ${write.table}.${write.field} (${write.guards.join(', ') || 'ヘルパー無し'})`);
-    report('AppPermissions', { result: 'pass' }, result, ` モデル: ${path.join(result.workDir, 'AppPermissions.tla')}`);
+    const expectation = readExpectation(values.expect);
+    try {
+      const model = generateAppModel({ srcDir: path.resolve(values.app), expectation });
+      const result = await runTlc({ java, jar, model: { name: 'AppPermissions.tla', text: model.tla }, config: { name: 'AppPermissions.cfg', text: model.cfg } });
+      writeFileSync(path.join(result.workDir, 'AppPermissions.tla'), model.tla);
+      for (const write of model.covered) log(`        ${write.file}:${write.line} ${write.component} -> ${write.table}.${write.field} (${write.guards.join(', ') || 'ヘルパー無し'})`);
+      report('AppPermissions', { result: 'pass' }, result, ` ${propertiesOf(expectation).join(' ')} モデル: ${path.join(result.workDir, 'AppPermissions.tla')}`);
+    } catch (error) {
+      if (!(error instanceof UnsupportedError)) throw error;
+      outcomes.push({ id: 'AppPermissions', expected: false, line: `違う    AppPermissions: 生成できない: ${error.message}` });
+      log(outcomes.at(-1)?.line ?? '');
+    }
+  }
+
+  /** アプリ用のモデルを作って確かめる。壊した版ならその性質だけを確かめて破れることを期待する。 */
+  const checkApp = async (id: string, srcDir: string, expectation: ReturnType<typeof readExpectation>, variant: Variant | null): Promise<void> => {
+    const expect: Expectation = variant === null ? { result: 'pass' } : { result: 'violation', invariant: variant.invariant, kind: 'broken' };
+    const only: Property[] | undefined = variant === null ? undefined : [variant.invariant];
+    try {
+      const model = generateAppModel({
+        srcDir,
+        expectation,
+        ...(variant !== null && { overrides: applyVariant(srcDir, variant) }),
+        ...(only !== undefined && { only }),
+      });
+      // アプリ用のモデルは小さい。worker を 1 つにすると幅優先の順が決まり反例が最短になる。
+      const result = await runTlc({ java, jar, model: { name: 'AppPermissions.tla', text: model.tla }, config: { name: 'AppPermissions.cfg', text: model.cfg }, workers: workers ?? '1' });
+      if (variant !== null) writeFileSync(path.join(result.workDir, 'AppPermissions.tla'), model.tla);
+      report(id, expect, result);
+    } catch (error) {
+      if (!(error instanceof UnsupportedError)) throw error;
+      outcomes.push({ id, expected: false, line: `違う    ${id}: 生成できない: ${error.message}` });
+      log(outcomes.at(-1)?.line ?? '');
+    }
+  };
+
+  if (templateChecks.length > 0) {
+    const expectation = readExpectation(TEMPLATE_EXPECT);
+    for (const check of templateChecks) await checkApp(check.id, TEMPLATE_SRC, expectation, check.variant);
   }
 
   const needsCheckout = appChecks.length > 0 || compilerChecks.length > 0;
@@ -108,24 +151,7 @@ async function main(): Promise<number> {
 
   if (checkout !== null) {
     const expectation = readExpectation(FIXTURE_EXPECT);
-    for (const check of appChecks) {
-      const expect: Expectation = check.variant === null ? { result: 'pass' } : { result: 'violation', invariant: check.variant.invariant, kind: 'broken' };
-      const only: Property[] | undefined = check.variant === null ? undefined : [check.variant.invariant];
-      try {
-        const model = generateAppModel({
-          srcDir: checkout.fixtureSrc,
-          expectation,
-          ...(check.variant !== null && { overrides: applyVariant(checkout.fixtureSrc, check.variant) }),
-          ...(only !== undefined && { only }),
-        });
-        const result = await runTlc({ java, jar, model: { name: 'AppPermissions.tla', text: model.tla }, config: { name: 'AppPermissions.cfg', text: model.cfg } });
-        report(check.id, expect, result);
-      } catch (error) {
-        if (!(error instanceof UnsupportedError)) throw error;
-        outcomes.push({ id: check.id, expected: false, line: `違う    ${check.id}: 生成できない: ${error.message}` });
-        log(outcomes.at(-1)?.line ?? '');
-      }
-    }
+    for (const check of appChecks) await checkApp(check.id, checkout.fixtureSrc, expectation, check.variant);
     const runs = Number(values.runs);
     const seed = Number(values.seed);
     for (const id of compilerChecks) {

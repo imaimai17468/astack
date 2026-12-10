@@ -1,18 +1,20 @@
 /**
  * アプリのソースからモデルに要るものを読む。
  * - db.ts: 表とフィールドの型と seed の行 (モデルの最初の状態)
- * - 権限ヘルパーのモジュール: export された async 関数
+ * - 関数: コンポーネントや関数のファイルから import をたどって見える関数宣言
+ *   (権限ヘルパー、事実を読む関数、domain の純粋関数)
  * - *.reactive.tsx: サーバー部 (最初の useReactiveState かフックの呼び出しの前まで) と使われる setter
  * - カスタムフック: FieldRef の引数を setter 付きで束ねるもの
- * アプリのソースを読むのはこのモジュールだけにする。別の読み方 (例: domain/ の純粋な権限の関数) は
- * ここに並べて足し、generate.ts は読んだ結果だけを使う。
+ * - 'use server' のファイル: export された async 関数 (サーバー操作) の権限の確認と最後の書き込み
+ * アプリのソースを読むのはこのモジュールだけにする。別の読み方はここに並べて足し、
+ * generate.ts は読んだ結果だけを使う。
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import ts from 'typescript';
 
-import { type Helper, type Schema, unsupported, UnsupportedError } from './translate.ts';
+import { type FunctionDecl, type Schema, unsupported, UnsupportedError } from './translate.ts';
 
 export type Seed = ReadonlyMap<string, ReadonlyMap<string, Readonly<Record<string, string | boolean | number>>>>;
 
@@ -60,8 +62,8 @@ function propertyName(node: ts.PropertyName): string {
 }
 
 /** db.ts の database({...}, { seed }) を読む。 */
-export function readDatabase(file: string): Database {
-  const source = parse(file);
+export function readDatabase(file: string, text?: string): Database {
+  const source = parse(file, text);
   let call: ts.CallExpression | undefined;
   const visit = (node: ts.Node): void => {
     if (call === undefined && ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'database') call = node;
@@ -114,26 +116,98 @@ export function readDatabase(file: string): Database {
 
 function functionParams(fn: ts.FunctionLikeDeclaration): string[] {
   return fn.parameters.map((param) => {
-    if (!ts.isIdentifier(param.name)) unsupported(param, 'ヘルパーの引数は名前で受ける');
+    if (!ts.isIdentifier(param.name)) unsupported(param, '関数の引数は名前で受ける (分割代入は訳さない)');
+    if (param.initializer !== undefined || param.dotDotDotToken !== undefined || param.questionToken !== undefined) unsupported(param, '既定値と省略と残りの引数は訳さない');
     return param.name.text;
   });
 }
 
-/** 権限ヘルパーのモジュールの export された関数。 */
-export function readHelpers(file: string): Map<string, Helper> {
-  const source = parse(file);
-  const helpers = new Map<string, Helper>();
-  for (const statement of source.statements) {
-    if (ts.isFunctionDeclaration(statement) && statement.name !== undefined && statement.body !== undefined) {
-      helpers.set(statement.name.text, {
-        name: statement.name.text,
-        params: functionParams(statement),
-        body: statement.body.statements,
-        file: source,
-      });
-    }
+const isAsync = (node: ts.FunctionDeclaration): boolean => node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword) ?? false;
+
+/**
+ * ファイルから見える関数の索引。ファイルの最上位の関数宣言と名前付きの import (src の中のファイルだけ) を見る。
+ * overrides でファイルの中身を差し替えられる (壊した版のため)。
+ */
+export class FunctionIndex {
+  readonly #srcDir: string;
+  readonly #overrides: ReadonlyMap<string, string>;
+  readonly #sources = new Map<string, ts.SourceFile>();
+  readonly #visible = new Map<string, Map<string, FunctionDecl | ts.Node>>();
+  readonly #aliases = new Map<string, string>();
+
+  constructor(srcDir: string, overrides: ReadonlyMap<string, string> = new Map()) {
+    this.#srcDir = srcDir;
+    this.#overrides = overrides;
   }
-  return helpers;
+
+  source(file: string): ts.SourceFile {
+    let source = this.#sources.get(file);
+    if (source === undefined) {
+      source = parse(file, this.#overrides.get(file));
+      this.#sources.set(file, source);
+    }
+    return source;
+  }
+
+  /** file の名前で見えるものを別のファイル (例: 期待の表の式) からも見えるようにする。 */
+  alias(name: string, file: string): void {
+    this.#aliases.set(name, file);
+  }
+
+  /** ファイルの最上位の宣言。関数でない値は node のまま (呼ばれたら断るため)。 */
+  #own(file: string): Map<string, FunctionDecl | ts.Node> {
+    const own = new Map<string, FunctionDecl | ts.Node>();
+    const source = this.source(file);
+    for (const statement of source.statements) {
+      if (ts.isFunctionDeclaration(statement) && statement.name !== undefined && statement.body !== undefined) {
+        own.set(statement.name.text, {
+          name: statement.name.text,
+          key: `${path.relative(this.#srcDir, file)}#${statement.name.text}`,
+          // 引数は呼ばれたときに確かめる。呼ばれない関数 (コンポーネントなど) の形では止めない。
+          get params() { return functionParams(statement); },
+          body: statement.body.statements,
+          async: isAsync(statement),
+          node: statement,
+        });
+      } else if (ts.isVariableStatement(statement)) {
+        for (const declaration of statement.declarationList.declarations) {
+          if (ts.isIdentifier(declaration.name)) own.set(declaration.name.text, declaration);
+        }
+      }
+    }
+    return own;
+  }
+
+  #names(file: string): Map<string, FunctionDecl | ts.Node> {
+    const done = this.#visible.get(file);
+    if (done !== undefined) return done;
+    const names = this.#own(file);
+    this.#visible.set(file, names);
+    for (const statement of this.source(file).statements) {
+      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) || statement.importClause?.isTypeOnly === true) continue;
+      const named = statement.importClause?.namedBindings;
+      if (named === undefined || !ts.isNamedImports(named)) continue;
+      const target = resolveImport(this.#srcDir, file, statement.moduleSpecifier.text);
+      if (target === null) continue;
+      const exported = this.#own(target);
+      for (const element of named.elements) {
+        if (element.isTypeOnly) continue;
+        const found = exported.get((element.propertyName ?? element.name).text);
+        if (found !== undefined) names.set(element.name.text, found);
+      }
+    }
+    return names;
+  }
+
+  /** node のあるファイルで name が指す関数。関数宣言でない値なら断る。見えなければ undefined。 */
+  lookup(node: ts.Node, name: string): FunctionDecl | undefined {
+    const fileName = node.getSourceFile().fileName;
+    const file = this.#aliases.get(fileName) ?? fileName;
+    const found = this.#names(file).get(name);
+    if (found === undefined) return undefined;
+    if ('key' in found) return found;
+    return unsupported(node, `${name} は関数宣言ではない (アロー関数や値は訳さない)`);
+  }
 }
 
 function walk(dir: string, out: string[] = []): string[] {
@@ -226,8 +300,7 @@ function resolveImport(srcDir: string, from: string, specifier: string): string 
   return null;
 }
 
-export function readComponent(srcDir: string, file: string, text?: string): Component | null {
-  const source = parse(file, text);
+export function readComponent(srcDir: string, file: string, source: ts.SourceFile = parse(file)): Component | null {
   const fn = source.statements.find((statement): statement is ts.FunctionDeclaration =>
     ts.isFunctionDeclaration(statement) && (statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword) ?? false));
   if (fn === undefined || fn.body === undefined) return null;
@@ -291,4 +364,115 @@ export function readComponent(srcDir: string, file: string, text?: string): Comp
   };
   visit(fn.body);
   return { file, name: fn.name?.text ?? path.basename(file), props, serverPart, writes, source };
+}
+
+/** サーバー操作: 'use server' のファイルの export された async 関数。最後の文が db への書き込み。 */
+export interface Operation {
+  readonly file: string;
+  readonly name: string;
+  readonly params: readonly string[];
+  readonly line: number;
+  /** 書き込みの前の文 (権限の確認)。 */
+  readonly guard: readonly ts.Statement[];
+  readonly table: string;
+  readonly method: 'insert' | 'update' | 'delete';
+  /** update と delete の行の id。 */
+  readonly id: ts.Expression | null;
+  /** insert と update の値。 */
+  readonly values: ts.ObjectLiteralExpression | null;
+}
+
+const isUseServer = (source: ts.SourceFile): boolean => {
+  const [first] = source.statements;
+  return first !== undefined && ts.isExpressionStatement(first) && ts.isStringLiteral(first.expression) && first.expression.text === 'use server';
+};
+
+function awaitedCall(statement: ts.Statement): ts.CallExpression | null {
+  if (!ts.isExpressionStatement(statement) || !ts.isAwaitExpression(statement.expression)) return null;
+  const call = statement.expression.expression;
+  return ts.isCallExpression(call) ? call : null;
+}
+
+/** db.transaction(...) か。 */
+function isTransaction(call: ts.CallExpression): boolean {
+  const callee = call.expression;
+  return ts.isPropertyAccessExpression(callee) && callee.name.text === 'transaction' && ts.isIdentifier(callee.expression) && callee.expression.text === 'db';
+}
+
+/** db.<table>.<method>(...) を表とメソッドに分ける。 */
+function dbWrite(call: ts.CallExpression): { table: string; method: string } | null {
+  const callee = call.expression;
+  if (!ts.isPropertyAccessExpression(callee) || !ts.isPropertyAccessExpression(callee.expression)) return null;
+  const db = callee.expression.expression;
+  if (!ts.isIdentifier(db) || db.text !== 'db') return null;
+  return { table: callee.expression.name.text, method: callee.name.text };
+}
+
+/**
+ * 'use server' のファイルからサーバー操作を読む。'use server' で始まらなければ空。
+ * 本体は「権限の確認の文、最後に await db.T.insert/update/delete(...)」の形だけを読む。
+ * await db.transaction(async () => { ... }) の 1 文で包んであればその中を読む。ほかの形は断る。
+ */
+export function readOperations(file: string, source: ts.SourceFile = parse(file)): Operation[] {
+  if (!isUseServer(source)) return [];
+  const operations: Operation[] = [];
+  for (const statement of source.statements) {
+    if (!ts.isFunctionDeclaration(statement) || statement.name === undefined || statement.body === undefined) continue;
+    if (!(statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) ?? false)) continue;
+    if (!isAsync(statement)) unsupported(statement, 'サーバー操作は async 関数で書く');
+    let body: readonly ts.Statement[] = statement.body.statements;
+    const only = body.length === 1 ? awaitedCall(body[0] as ts.Statement) : null;
+    if (only !== null && isTransaction(only)) {
+      const [callback] = only.arguments;
+      if (callback === undefined || !(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback)) || callback.parameters.length > 0 || !ts.isBlock(callback.body)) {
+        unsupported(only, 'db.transaction には引数の無い async () => { ... } を渡す');
+      }
+      body = callback.body.statements;
+    }
+    const last = body.at(-1);
+    const call = last === undefined ? null : awaitedCall(last);
+    const write = call === null ? null : dbWrite(call);
+    if (last === undefined || call === null || write === null || (write.method !== 'insert' && write.method !== 'update' && write.method !== 'delete')) {
+      unsupported(last ?? statement, 'サーバー操作の最後の文は await db.<表>.insert/update/delete(...) にする');
+    }
+    const [first, second] = call.arguments;
+    let id: ts.Expression | null = null;
+    let values: ts.Expression | null = null;
+    if (write.method === 'insert') values = first ?? null;
+    else {
+      id = first ?? null;
+      if (write.method === 'update') values = second ?? null;
+      if (id === null) unsupported(call, `${write.method} に id が無い`);
+    }
+    if (values !== null && !ts.isObjectLiteralExpression(values)) unsupported(values, '書き込む値はオブジェクトで書く');
+    if (write.method !== 'delete' && values === null) unsupported(call, '書き込む値が無い');
+    for (const inner of body.slice(0, -1)) {
+      let found: ts.Node | null = null;
+      const visit = (node: ts.Node): void => {
+        const nested = ts.isCallExpression(node) ? dbWrite(node) : null;
+        const writes = nested !== null && ['insert', 'update', 'delete'].includes(nested.method);
+        if (found === null && (writes || (ts.isCallExpression(node) && isTransaction(node)))) found = node;
+        else ts.forEachChild(node, visit);
+      };
+      visit(inner);
+      if (found !== null) unsupported(found, 'サーバー操作の書き込みは最後の 1 文だけを読む');
+    }
+    operations.push({
+      file,
+      name: statement.name.text,
+      params: functionParams(statement),
+      line: source.getLineAndCharacterOfPosition(last.getStart()).line + 1,
+      guard: body.slice(0, -1),
+      table: write.table,
+      method: write.method,
+      id,
+      values: values as ts.ObjectLiteralExpression | null,
+    });
+  }
+  return operations;
+}
+
+/** src の下のすべての .ts と .tsx (テストを除く)。 */
+export function sourceFiles(srcDir: string): string[] {
+  return walk(srcDir).filter((file) => /\.tsx?$/.test(file) && !/\.(test|spec)\.tsx?$/.test(file) && !file.endsWith('.d.ts')).sort();
 }
