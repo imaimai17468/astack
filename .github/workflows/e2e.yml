@@ -33,11 +33,33 @@ jobs:
       - run: ./astack launch --app "$APP" --port 3100 --fresh
       - run: ./astack verify doctor --app "$APP"
       - run: ./astack verify two-users --app "$APP" --out "$APP/.astack/evidence/ci"
-      - name: 壊した版で落ちる
+      - run: ./astack verify matrix --app "$APP" --out "$APP/.astack/evidence/ci"
+      - run: ./astack verify bundle --app "$APP" --out "$APP/.astack/evidence/ci"
+      - name: 壊した版で落ちる（two-users）
         run: |
+          cp "$APP/src/permissions.ts" /tmp/permissions.ts
           sed -i 's/  if (!owner \&\& membership === undefined) forbidden();/  \/\/ broken/' "$APP/src/permissions.ts"
           sleep 10
           if ./astack verify two-users --app "$APP" --out "$APP/.astack/evidence/ci-broken"; then
+            echo "壊した版で通ってしまった"; exit 1
+          fi
+          cp /tmp/permissions.ts "$APP/src/permissions.ts"
+      - name: 壊した版で落ちる（matrix）
+        run: |
+          F="$APP/src/components/publication-settings.reactive.tsx"
+          cp "$F" /tmp/publication.tsx
+          sed -i 's/assertOwnsProject/requireProjectAccess/g' "$F"
+          sleep 10
+          if ./astack verify matrix --app "$APP" --only internal-note --out "$APP/.astack/evidence/ci-broken"; then
+            echo "壊した版で通ってしまった"; exit 1
+          fi
+          cp /tmp/publication.tsx "$F"
+      - name: 壊した版で落ちる（bundle）
+        run: |
+          F="$APP/src/domain/todo-filter.ts"
+          perl -0pi -e "s/(export function [^\\n]*\\{\\n)/\\1  if (String(arguments.length) === 'x') console.log('PRIVATE_ONLY_P1_8ca2_do_not_publish');\\n/" "$F"
+          grep -q PRIVATE_ONLY "$F"
+          if ./astack verify bundle --app "$APP" --out "$APP/.astack/evidence/ci-broken"; then
             echo "壊した版で通ってしまった"; exit 1
           fi
       - if: always()

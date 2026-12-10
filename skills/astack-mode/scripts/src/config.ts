@@ -12,7 +12,8 @@ export interface Handle {
 
 export type UserAuth =
   | { readonly kind: 'button'; readonly path: string; readonly button: string }
-  | { readonly kind: 'storageState'; readonly file: string };
+  | { readonly kind: 'storageState'; readonly file: string }
+  | { readonly kind: 'anonymous' };
 
 export type Action = 'fill' | 'click' | 'check' | 'uncheck' | 'select';
 
@@ -32,10 +33,24 @@ export interface TwoUsersScenario {
   readonly timeoutMs: number;
 }
 
+export type Level = 'none' | 'read' | 'write';
+
+export interface MatrixComponent {
+  readonly id: string;
+  readonly path: string;
+  /** これが見えれば読める。 */
+  readonly read: Handle;
+  /** 無ければ書く口の無いコンポーネント。 */
+  readonly write: WriteStep | null;
+  readonly expect: Readonly<Record<string, Level>>;
+  readonly timeoutMs: number;
+}
+
 export interface VerifyConfig {
   readonly file: string;
   readonly users: Readonly<Record<string, UserAuth>>;
   readonly twoUsers: readonly TwoUsersScenario[];
+  readonly matrix: readonly MatrixComponent[];
   readonly raw: Readonly<Record<string, unknown>>;
 }
 
@@ -84,6 +99,7 @@ export function writeStep(value: unknown, where: string): WriteStep {
 
 function user(value: unknown, where: string, base: string): UserAuth {
   if (!isObject(value)) throw new ConfigError(`${where} は { button } か { storageState } にする`);
+  if (value.anonymous === true) return { kind: 'anonymous' };
   if (typeof value.storageState === 'string') return { kind: 'storageState', file: path.resolve(base, value.storageState) };
   return { kind: 'button', path: typeof value.path === 'string' ? value.path : '/', button: str(value.button, `${where}.button`) };
 }
@@ -119,7 +135,34 @@ export function parseConfig(json: unknown, file: string): VerifyConfig {
       timeoutMs: typeof item.timeoutMs === 'number' ? item.timeoutMs : 15_000,
     };
   });
-  return { file, users, twoUsers, raw: json };
+  const matrixList = json.matrix ?? [];
+  if (!Array.isArray(matrixList)) throw new ConfigError('matrix は配列にする');
+  const matrix = matrixList.map((item: unknown, index): MatrixComponent => {
+    const where = `matrix[${index}]`;
+    if (!isObject(item)) throw new ConfigError(`${where} はオブジェクトにする`);
+    if (!isObject(item.expect)) throw new ConfigError(`${where}.expect は { 人: "none" | "read" | "write" } にする`);
+    const expect: Record<string, Level> = {};
+    for (const [name, level] of Object.entries(item.expect)) {
+      if (!(name in users)) throw new ConfigError(`${where}.expect の ${name} が users に無い`);
+      if (level !== 'none' && level !== 'read' && level !== 'write') throw new ConfigError(`${where}.expect.${name} は none / read / write`);
+      expect[name] = level;
+    }
+    const missing = Object.keys(users).filter((name) => !(name in expect));
+    if (missing.length > 0) throw new ConfigError(`${where}.expect に ${missing.join(', ')} が無い。全員の期待を先に書く`);
+    const write = item.write === undefined ? null : writeStep(item.write, `${where}.write`);
+    if (write !== null && !Object.values(expect).includes('write')) {
+      throw new ConfigError(`${where} は write があるのに書ける人がいない。書き込みを確かめる人が要る`);
+    }
+    return {
+      id: str(item.id, `${where}.id`),
+      path: str(item.path, `${where}.path`),
+      read: handle(item.read, `${where}.read`),
+      write,
+      expect,
+      timeoutMs: typeof item.timeoutMs === 'number' ? item.timeoutMs : 10_000,
+    };
+  });
+  return { file, users, twoUsers, matrix, raw: json };
 }
 
 export function configPath(app: string): string {

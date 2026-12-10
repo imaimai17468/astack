@@ -1,17 +1,101 @@
 {
   "users": {
-    "alice": { "path": "/", "button": "Alice としてサインイン" },
-    "bob": { "path": "/", "button": "Bob としてサインイン" },
-    "carol": { "path": "/", "button": "Carol としてサインイン" }
+    "alice": {
+      "path": "/",
+      "button": "Alice としてサインイン"
+    },
+    "bob": {
+      "path": "/",
+      "button": "Bob としてサインイン"
+    },
+    "carol": {
+      "path": "/",
+      "button": "Carol としてサインイン"
+    },
+    "guest": {
+      "anonymous": true
+    }
   },
   "twoUsers": [
     {
       "id": "todo-title",
       "path": "/projects/p1?filter=all&todo=t1",
-      "writers": ["alice", "bob"],
+      "writers": [
+        "alice",
+        "bob"
+      ],
       "readers": [],
-      "denied": ["carol"],
-      "write": { "role": "textbox", "name": "タイトル", "action": "fill", "value": "{value}" }
+      "denied": [
+        "carol"
+      ],
+      "write": {
+        "role": "textbox",
+        "name": "タイトル",
+        "action": "fill",
+        "value": "{value}"
+      }
     }
-  ]
+  ],
+  "matrix": [
+    {
+      "id": "todo-title",
+      "path": "/projects/p1?filter=all&todo=t1",
+      "read": {
+        "role": "textbox",
+        "name": "タイトル"
+      },
+      "write": {
+        "role": "textbox",
+        "name": "タイトル",
+        "action": "fill",
+        "value": "{value}"
+      },
+      "expect": {
+        "alice": "write",
+        "bob": "write",
+        "carol": "none",
+        "guest": "none"
+      }
+    },
+    {
+      "id": "internal-note",
+      "path": "/projects/p1/publication",
+      "read": {
+        "role": "textbox",
+        "name": "非公開の内部メモ"
+      },
+      "write": {
+        "role": "textbox",
+        "name": "非公開の内部メモ",
+        "action": "fill",
+        "value": "{value}"
+      },
+      "expect": {
+        "alice": "write",
+        "bob": "none",
+        "carol": "none",
+        "guest": "none"
+      }
+    },
+    {
+      "id": "public-stats",
+      "path": "/boards/p1",
+      "read": {
+        "role": "region",
+        "name": "公開された集計"
+      },
+      "expect": {
+        "alice": "read",
+        "bob": "read",
+        "carol": "read",
+        "guest": "read"
+      }
+    }
+  ],
+  "bundle": {
+    "secrets": [
+      "PRIVATE_ONLY_P1_8ca2",
+      "PRIVATE_ONLY_P2_a491"
+    ]
+  }
 }
