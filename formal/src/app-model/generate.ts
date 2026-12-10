@@ -7,11 +7,18 @@
  *   (メンバーを外すことや編集権限を外すことを表す)
  * - 書き込み: setter を使うコンポーネントごとに作る。どの利用者がどの props で書いても扱う。
  *   authority の再生 (サーバー部を今の状態で動かす) が通れば書き込みが通る。
+ *   役割の表を使う期待では 'use server' のサーバー操作の書き込みも作る。
+ * - 期待の書き方は 2 つ。
+ *   ヘルパーの期待: 表ごとに書き込みに要るはずの権限ヘルパーを名前で指す (reactive-state の fixture)。
+ *   役割の表の期待: 持ち主と書けるメンバーと読むだけのメンバーとそれ以外の 4 つの役割ごとに
+ *   できることを書く。表ごとに要る行い (例: edit) を書く (create-astack の雛形)。
  * - 性質:
- *   WritesFollowRule: 通った書き込みは期待の表 (expect.json の writes) のヘルパーも通る。
+ *   WritesFollowRule: 通った書き込みは期待も許す。
  *   RemovedMemberCannotWrite: 通った書き込みの書き手はその範囲の持ち主かメンバーである。
+ *   OwnerOnlyWrites (役割の表): 持ち主だけができる行いの書き込みは持ち主だけが通す。
+ *   DomainMatchesTable (役割の表と decisions): domain の関数の判断が今の状態の役割の表と同じ。
  *
- * 使い方: node formal/src/app-model/generate.ts --src <アプリの src> --expect <expect.json> [--out <dir>] [--only <性質>]
+ * 使い方: node formal/src/app-model/generate.ts --src <アプリの src> --expect <expect.json> [--out <dir>]
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -19,28 +26,49 @@ import { parseArgs } from 'node:util';
 
 import ts from 'typescript';
 
-import { type Component, type Database, reactiveComponents, readComponent, readDatabase, readHelpers } from './extract.ts';
-import { type Context, type Scope, tableVar, tlaString, translateExpression, translateHelper, translateStatements, UnsupportedError, VALUE } from './translate.ts';
+import { type Component, type Database, FunctionIndex, type Operation, parse, reactiveComponents, readComponent, readDatabase, readOperations, sourceFiles } from './extract.ts';
+import { asBool, newContext, type Scope, tableVar, tlaString, translateExpression, translateFunction, translateStatements, type Type, UnsupportedError, USER, VALUE } from './translate.ts';
+
+export const ROLES = ['owner', 'editor', 'reader', 'none'] as const;
+export type Role = (typeof ROLES)[number];
+
+export interface HelperRule {
+  readonly helper: string;
+  readonly args: readonly string[];
+}
 
 export interface AppExpectation {
-  /** 権限ヘルパーのモジュール。src からのパス。 */
-  readonly permissions: string;
+  /** ヘルパーの期待: writes のヘルパーを探すモジュール。src からのパス。 */
+  readonly permissions?: string;
   /** db.ts。src からのパス。 */
   readonly database?: string;
   /** どの表にも出てこない利用者の名前。 */
   readonly outsider?: string;
   readonly scope: {
     readonly owner: { readonly table: string; readonly user: string };
-    readonly member: { readonly table: string; readonly user: string; readonly scope: string };
+    /** flag は役割の表の期待で使う。真なら editor で偽なら reader。 */
+    readonly member: { readonly table: string; readonly user: string; readonly scope: string; readonly flag?: string };
     /** 表ごとに行がどの範囲 (owner の表の id) に属するかを示すフィールド。 */
     readonly of: Readonly<Record<string, string>>;
   };
-  /** 表ごとに書き込みに要るはずのヘルパーと行のどのフィールドを引数に渡すか。 */
-  readonly writes: Readonly<Record<string, { readonly helper: string; readonly args: readonly string[] }>>;
+  /** 表ごとに書き込みに要るもの。ヘルパーの期待ではヘルパーと引数。役割の表の期待では行いの名前。 */
+  readonly writes: Readonly<Record<string, HelperRule | string>>;
+  /** 役割の表の期待: 役割 -> 行い -> できるか。 */
+  readonly roles?: Readonly<Record<Role, Readonly<Record<string, boolean>>>>;
+  /** decisions の関数を探すモジュール。src からのパス。 */
+  readonly domain?: string;
+  /** 行い -> domain の関数で判断を書いた式。actor と project と membership を使える。 */
+  readonly decisions?: Readonly<Record<string, string>>;
 }
 
-export const PROPERTIES = ['WritesFollowRule', 'RemovedMemberCannotWrite'] as const;
+export const PROPERTIES = ['WritesFollowRule', 'RemovedMemberCannotWrite', 'OwnerOnlyWrites', 'DomainMatchesTable'] as const;
 export type Property = (typeof PROPERTIES)[number];
+
+/** 期待が確かめる性質。 */
+export function propertiesOf(expectation: AppExpectation): Property[] {
+  if (expectation.roles === undefined) return ['WritesFollowRule', 'RemovedMemberCannotWrite'];
+  return ['WritesFollowRule', 'RemovedMemberCannotWrite', 'OwnerOnlyWrites', ...(expectation.decisions === undefined ? [] : ['DomainMatchesTable' as const])];
+}
 
 export interface CoveredWrite {
   readonly component: string;
@@ -49,7 +77,7 @@ export interface CoveredWrite {
   readonly table: string;
   readonly field: string;
   readonly via: string;
-  /** サーバー部が呼ぶ権限ヘルパー。 */
+  /** サーバー部が呼ぶ権限の関数。 */
   readonly guards: readonly string[];
 }
 
@@ -82,14 +110,20 @@ function seedDefinition(database: Database, table: string): string {
   return `[i \\in {${ids}} |->\n    CASE ${records.join('\n      [] ')}]`;
 }
 
-/** サーバー部の中で呼ぶ権限ヘルパーの名前。 */
-function guardNames(component: Component, helpers: ReadonlyMap<string, unknown>): string[] {
+/** 文の中で呼ぶ権限の関数 (async の関数) の名前。 */
+function guardNames(statements: readonly ts.Statement[], index: FunctionIndex): string[] {
   const names: string[] = [];
   const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && helpers.has(node.expression.text)) names.push(node.expression.text);
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+      try {
+        if (index.lookup(node, node.expression.text)?.async === true) names.push(node.expression.text);
+      } catch (error) {
+        if (!(error instanceof UnsupportedError)) throw error;
+      }
+    }
     ts.forEachChild(node, visit);
   };
-  for (const statement of component.serverPart) visit(statement);
+  for (const statement of statements) visit(statement);
   return names;
 }
 
@@ -106,28 +140,61 @@ export interface GenerateInput {
   readonly moduleName?: string;
 }
 
+/** 書き込みの action の材料。 */
+interface WriteAction {
+  readonly name: string;
+  readonly comment: string;
+  /** 量化する引数 (u の後ろ)。 */
+  readonly params: readonly string[];
+  readonly guard: string;
+  readonly table: string;
+  readonly field: string;
+  readonly component: string;
+  /** 行の id。insert なら null。 */
+  readonly rid: string | null;
+  /** insert のときの範囲。 */
+  readonly scope: string | null;
+}
+
+function checkRoles(expectation: AppExpectation): { roles: Readonly<Record<Role, Readonly<Record<string, boolean>>>>; actions: string[]; flag: string } {
+  const roles = expectation.roles;
+  if (roles === undefined) throw new UnsupportedError('roles が無い');
+  const names = Object.keys(roles).sort();
+  if (names.join(',') !== [...ROLES].sort().join(',')) throw new UnsupportedError(`roles の役割は ${ROLES.join(' ')} の 4 つにする (今は ${names.join(' ')})`);
+  const actions = Object.keys(roles.owner).sort();
+  for (const role of ROLES) {
+    const row = roles[role];
+    if (Object.keys(row).sort().join(',') !== actions.join(',')) throw new UnsupportedError(`roles.${role} の行いが roles.owner と違う`);
+    for (const [action, allowed] of Object.entries(row)) {
+      if (typeof allowed !== 'boolean') throw new UnsupportedError(`roles.${role}.${action} は true か false にする`);
+      if (!/^[A-Za-z][A-Za-z0-9]*$/.test(action)) throw new UnsupportedError(`行いの名前 ${action} は英数字にする`);
+    }
+  }
+  const flag = expectation.scope.member.flag;
+  if (flag === undefined) throw new UnsupportedError('roles を使うときは scope.member.flag (書けるメンバーかを示す真偽値のフィールド) が要る');
+  return { roles, actions, flag };
+}
+
 export function generateAppModel(input: GenerateInput): GeneratedModel {
   const { srcDir, expectation } = input;
   const moduleName = input.moduleName ?? 'AppPermissions';
-  const database = readDatabase(path.join(srcDir, expectation.database ?? 'db.ts'));
-  const helpers = readHelpers(path.join(srcDir, expectation.permissions));
-  const context: Context = {
-    schema: database.schema,
-    helpers,
-    translated: new Map(),
-    userFields: new Set(),
-    readTables: new Set(),
-    readBooleans: new Set(),
-    counter: { value: 0 },
-  };
   const overrides = new Map(Object.entries(input.overrides ?? {}).map(([file, text]) => [path.join(srcDir, file), text]));
+  const index = new FunctionIndex(srcDir, overrides);
+  const databaseFile = path.join(srcDir, expectation.database ?? 'db.ts');
+  const database = readDatabase(databaseFile, overrides.get(databaseFile));
+  const context = newContext(database.schema, (node, name) => index.lookup(node, name));
+  const roleMode = expectation.roles === undefined ? null : checkRoles(expectation);
+  const { owner, member } = expectation.scope;
   const guards: string[] = [];
-  const actions: string[] = [];
-  const actionNames: string[] = [];
+  const writes: WriteAction[] = [];
   const covered: CoveredWrite[] = [];
 
+  /** 使われる引数だけを量化する。 */
+  const usedParams = (names: readonly string[], codes: readonly string[]): string[] =>
+    names.filter((name) => codes.some((code) => new RegExp(`\\bp_${name}\\b`).test(code)));
+
   for (const file of reactiveComponents(srcDir)) {
-    const component = readComponent(srcDir, file, overrides.get(file));
+    const component: Component | null = readComponent(srcDir, file, index.source(file));
     if (component === null || component.writes.length === 0) continue;
     const scope: Scope = { vars: new Map(), refs: new Map(), actingUser: 'u' };
     for (const prop of component.props) scope.vars.set(prop, { code: `p_${prop}`, type: VALUE });
@@ -141,32 +208,66 @@ export function generateAppModel(input: GenerateInput): GeneratedModel {
       }
       return translateExpression(write.id, scope, context).code;
     });
-    const used = component.props.filter((prop) => guard.code.includes(`p_${prop}`) || writeIds.some((id) => id.includes(`p_${prop}`)));
+    const used = usedParams(component.props, [guard.code, ...writeIds]);
     const params = ['u', ...used.map((prop) => `p_${prop}`)];
     const guardName = `G_${safeName(component.name)}`;
     const relative = path.relative(srcDir, file);
     guards.push(`\\* ${relative} のサーバー部\n${guardName}(${params.join(', ')}) ==\n  ${guard.code}`);
-    const names = guardNames(component, helpers);
-    component.writes.forEach((write, index) => {
-      const action = `W_${safeName(component.name)}_${write.field}_${index + 1}`;
-      const quantifiers = ['u \\in Users', ...used.map((prop) => `p_${prop} \\in Ids`)].join(', ');
-      const table = tableVar(write.table);
-      actions.push([
-        `\\* ${relative}:${write.line} ${write.via} が ${write.table}.${write.field} に書く`,
-        `${action} ==`,
-        `  \\E ${quantifiers} :`,
-        `    LET rid == ${writeIds[index]} IN`,
-        `    /\\ ${guardName}(${params.join(', ')}).ok`,
-        `    /\\ rid \\in DOMAIN ${table}`,
-        `    /\\ last' = [component |-> ${tlaString(component.name)}, table |-> ${tlaString(write.table)}, field |-> ${tlaString(write.field)},`,
-        `                user |-> u, record |-> rid,`,
-        `                rule |-> Rule_${write.table}(u, ${table}[rid]),`,
-        `                member |-> InScope(u, Scope_${write.table}(${table}[rid]))]`,
-        `    /\\ UNCHANGED tables`,
-      ].join('\n'));
-      actionNames.push(action);
+    const names = guardNames(component.serverPart, index);
+    component.writes.forEach((write, position) => {
+      writes.push({
+        name: `W_${safeName(component.name)}_${write.field}_${position + 1}`,
+        comment: `${relative}:${write.line} ${write.via} が ${write.table}.${write.field} に書く`,
+        params: used,
+        guard: `${guardName}(${params.join(', ')}).ok`,
+        table: write.table,
+        field: write.field,
+        component: component.name,
+        rid: writeIds[position] as string,
+        scope: null,
+      });
       covered.push({ component: component.name, file: relative, line: write.line, table: write.table, field: write.field, via: write.via, guards: names });
     });
+  }
+
+  if (roleMode !== null) {
+    for (const file of sourceFiles(srcDir)) {
+      const operations: Operation[] = readOperations(file, index.source(file));
+      for (const operation of operations) {
+        if (!database.schema.tables.has(operation.table)) throw new UnsupportedError(`${file}:${operation.line}: db.ts に ${operation.table} が無い`);
+        const scope: Scope = { vars: new Map(), refs: new Map(), actingUser: 'u' };
+        for (const param of operation.params) scope.vars.set(param, { code: `p_${param}`, type: VALUE });
+        const guard = translateStatements(operation.guard, scope, context);
+        const rid = operation.id === null ? null : translateExpression(operation.id, scope, context).code;
+        let scopeCode: string | null = null;
+        if (rid === null) {
+          const field = expectation.scope.of[operation.table];
+          if (field === undefined) throw new UnsupportedError(`expect.json の scope.of に ${operation.table} が無い`);
+          const property = operation.values?.properties.find((each) => each.name !== undefined && ts.isIdentifier(each.name) && each.name.text === field);
+          if (property === undefined) throw new UnsupportedError(`${file}:${operation.line}: ${operation.name} の insert に範囲のフィールド ${field} が無い`);
+          const value = ts.isShorthandPropertyAssignment(property) ? property.name : ts.isPropertyAssignment(property) ? property.initializer : null;
+          if (value === null) throw new UnsupportedError(`${file}:${operation.line}: ${field} の値を読めない`);
+          scopeCode = translateExpression(value, scope, context).code;
+        }
+        const used = usedParams(operation.params, [guard.code, rid ?? '', scopeCode ?? '']);
+        const params = ['u', ...used.map((param) => `p_${param}`)];
+        const guardName = `O_${safeName(operation.name)}`;
+        const relative = path.relative(srcDir, file);
+        guards.push(`\\* ${relative} のサーバー操作 ${operation.name} の権限の確認\n${guardName}(${params.join(', ')}) ==\n  ${guard.code}`);
+        writes.push({
+          name: `W_${safeName(operation.name)}_${operation.method}`,
+          comment: `${relative}:${operation.line} ${operation.name} が ${operation.table} に ${operation.method} する`,
+          params: used,
+          guard: `${guardName}(${params.join(', ')}).ok`,
+          table: operation.table,
+          field: `(${operation.method})`,
+          component: operation.name,
+          rid,
+          scope: scopeCode,
+        });
+        covered.push({ component: operation.name, file: relative, line: operation.line, table: operation.table, field: `(${operation.method})`, via: operation.method, guards: guardNames(operation.guard, index) });
+      }
+    }
   }
   if (covered.length === 0) throw new UnsupportedError(`${srcDir}: setter を使うコンポーネントが無い`);
 
@@ -175,18 +276,80 @@ export function generateAppModel(input: GenerateInput): GeneratedModel {
   for (const table of writtenTables) {
     const rule = expectation.writes[table];
     if (rule === undefined) throw new UnsupportedError(`expect.json の writes に ${table} が無い (${covered.find((write) => write.table === table)?.file} が書く)`);
-    translateHelper(rule.helper, context);
-    rules.push(`Rule_${table}(u, rec) == H_${rule.helper}([id |-> u]${rule.args.map((arg) => `, rec.${arg}`).join('')}).ok`);
     const scopeField = expectation.scope.of[table];
     if (scopeField === undefined) throw new UnsupportedError(`expect.json の scope.of に ${table} が無い`);
     rules.push(`Scope_${table}(rec) == rec.${scopeField}`);
+    if (roleMode !== null) {
+      if (typeof rule !== 'string' || !roleMode.actions.includes(rule)) throw new UnsupportedError(`expect.json の writes.${table} は roles の行いの名前 (${roleMode.actions.join(' ')}) にする`);
+      rules.push(`Action_${table} == ${tlaString(rule)}`);
+    } else {
+      if (typeof rule === 'string') throw new UnsupportedError(`expect.json の writes.${table} に行いの名前を書くときは roles が要る`);
+      if (expectation.permissions === undefined) throw new UnsupportedError('expect.json に permissions が無い');
+      const permissions = path.join(srcDir, expectation.permissions);
+      const source = index.source(permissions);
+      const decl = index.lookup(source, rule.helper);
+      if (decl === undefined || !decl.async) throw new UnsupportedError(`${expectation.permissions} に async の権限ヘルパー ${rule.helper} が無い`);
+      const helper = translateFunction(decl, [USER, ...rule.args.map((): Type => VALUE)], context);
+      if (helper.actor) throw new UnsupportedError(`${rule.helper} は中で requireUser() を呼ぶ。期待の表のヘルパーは利用者を引数で受ける`);
+      rules.push(`Rule_${table}(u, rec) == ${helper.op}([id |-> u]${rule.args.map((arg) => `, rec.${arg}`).join('')}).ok`);
+    }
   }
 
-  const { owner, member } = expectation.scope;
   context.readTables.add(member.table);
+  if (roleMode !== null) context.readBooleans.add(`${member.table}.${roleMode.flag}`);
+  context.userFields.add(`${owner.table}.${owner.user}`);
+  context.userFields.add(`${member.table}.${member.user}`);
+
+  const members = tableVar(member.table);
+  const owners = tableVar(owner.table);
+  const roleDefinitions: string[] = [];
+  if (roleMode !== null) {
+    const { roles, actions, flag } = roleMode;
+    roleDefinitions.push(
+      `\\* 役割の表 (expect.json の roles)`,
+      `Roles == [${ROLES.map((role) => `${role} |-> [${actions.map((action) => `${action} |-> ${roles[role][action] ? 'TRUE' : 'FALSE'}`).join(', ')}]`).join(',\n          ')}]`,
+      `\\* 持ち主だけができる行い`,
+      `OwnerOnly == {${actions.filter((action) => roles.owner[action] && !roles.editor[action] && !roles.reader[action] && !roles.none[action]).map(tlaString).join(', ')}}`,
+      `MemberRow(u, s) == First({${members}[m] : m \\in {k \\in DOMAIN ${members} : ${members}[k].${member.user} = u /\\ ${members}[k].${member.scope} = s}})`,
+      `\\* 今の状態での u の範囲 s での役割`,
+      `Role(u, s) ==`,
+      `  IF Get(${owners}, s) # Null /\\ Get(${owners}, s).${owner.user} = u THEN "owner"`,
+      `  ELSE IF MemberRow(u, s) = Null THEN "none"`,
+      `  ELSE IF MemberRow(u, s).${flag} THEN "editor" ELSE "reader"`,
+      ``,
+    );
+  }
+
+  const decisionDefinitions: string[] = [];
+  const decisionChecks: string[] = [];
+  if (roleMode !== null && expectation.decisions !== undefined) {
+    if (expectation.domain === undefined) throw new UnsupportedError('decisions を使うときは domain (関数のモジュール) が要る');
+    const domainFile = path.join(srcDir, expectation.domain);
+    index.source(domainFile);
+    for (const [action, text] of Object.entries(expectation.decisions)) {
+      if (!roleMode.actions.includes(action)) throw new UnsupportedError(`decisions.${action} は roles に無い行い`);
+      const name = `${domainFile}#decisions.${action}`;
+      index.alias(name, domainFile);
+      const source = parse(name, text);
+      const [statement] = source.statements;
+      if (source.statements.length !== 1 || statement === undefined || !ts.isExpressionStatement(statement)) throw new UnsupportedError(`decisions.${action} は式 1 つで書く`);
+      const scope: Scope = {
+        vars: new Map([
+          ['actor', { code: '[id |-> u]', type: USER }],
+          ['project', { code: `Get(${owners}, s)`, type: { kind: 'row', table: owner.table } }],
+          ['membership', { code: 'MemberRow(u, s)', type: { kind: 'row', table: member.table } }],
+        ]),
+        refs: new Map(),
+        actingUser: 'u',
+      };
+      const decision = translateExpression(statement.expression, scope, context);
+      decisionDefinitions.push(`\\* decisions.${action}: ${text}`, `Decision_${action}(u, s) == ${asBool(decision)}`, '');
+      decisionChecks.push(`Decision_${action}(u, s) = Roles[Role(u, s)].${action}`);
+    }
+  }
+
   const tables = [...database.schema.tables.keys()];
   const userFields = [...context.userFields].sort();
-  if (userFields.length === 0) throw new UnsupportedError('user.id と比べるフィールドが見つからない。利用者の集合を作れない');
   const users = new Set<string>();
   for (const field of userFields) {
     const [table, name] = field.split('.') as [string, string];
@@ -199,6 +362,7 @@ export function generateAppModel(input: GenerateInput): GeneratedModel {
   const ids = new Set<string>();
   for (const rows of database.seed.values()) for (const id of rows.keys()) ids.add(id);
 
+  const actionNames: string[] = [];
   const environment: string[] = [];
   const others = (table: string) => tables.filter((other) => other !== table).map(tableVar);
   for (const table of [...context.readTables].sort()) {
@@ -215,12 +379,61 @@ export function generateAppModel(input: GenerateInput): GeneratedModel {
     actionNames.push(action);
   }
 
-  const helperDefinitions = [...context.translated.values()].map((helper) => helper.definition);
-  const only = input.only ?? PROPERTIES;
+  const actions = writes.map((write) => {
+    actionNames.push(write.name);
+    const table = tableVar(write.table);
+    const quantifiers = ['u \\in Users', ...write.params.map((param) => `p_${param} \\in Ids`)].join(', ');
+    const lets = write.rid === null ? [`s == ${write.scope}`] : [`rid == ${write.rid}`];
+    const conditions = [write.guard];
+    const recordCode = write.rid === null ? '"(new)"' : 'rid';
+    if (write.rid !== null) {
+      conditions.push(`rid \\in DOMAIN ${table}`);
+    }
+    const scopeOf = write.rid === null ? 's' : `Scope_${write.table}(${table}[rid])`;
+    const fields = [
+      `component |-> ${tlaString(write.component)}, table |-> ${tlaString(write.table)}, field |-> ${tlaString(write.field)}`,
+      `user |-> u, record |-> ${recordCode}`,
+    ];
+    if (roleMode !== null) {
+      fields.push(`role |-> Role(u, ${scopeOf}), action |-> Action_${write.table}`, `rule |-> Roles[Role(u, ${scopeOf})][Action_${write.table}]`);
+    } else {
+      fields.push(`rule |-> Rule_${write.table}(u, ${table}[rid])`);
+    }
+    fields.push(`member |-> InScope(u, ${scopeOf})`);
+    return [
+      `\\* ${write.comment}`,
+      `${write.name} ==`,
+      `  \\E ${quantifiers} :`,
+      `    LET ${lets.join(' ')} IN`,
+      ...conditions.map((condition) => `    /\\ ${condition}`),
+      `    /\\ last' = [${fields.join(',\n                ')}]`,
+      `    /\\ UNCHANGED tables`,
+    ].join('\n');
+  });
+
+  const sources = roleMode === null
+    ? `${expectation.permissions ?? ''} と *.reactive.tsx のサーバー部と setter`
+    : `*.reactive.tsx のサーバー部と setter と 'use server' のサーバー操作。import をたどった関数`;
+  const only = input.only ?? propertiesOf(expectation);
+  for (const property of only) {
+    if (!propertiesOf(expectation).includes(property)) throw new UnsupportedError(`この期待では ${property} を確かめない`);
+  }
+  const properties = [
+    `\\* 通った書き込みは期待も許す。`,
+    `WritesFollowRule == last = Null \\/ last.rule`,
+    `\\* 通った書き込みの書き手はその範囲の持ち主かメンバーである。`,
+    `RemovedMemberCannotWrite == last = Null \\/ last.member`,
+  ];
+  if (roleMode !== null) {
+    properties.push(`\\* 持ち主だけができる行いの書き込みは持ち主だけが通す。`, `OwnerOnlyWrites == last = Null \\/ last.action \\notin OwnerOnly \\/ last.role = "owner"`);
+    if (decisionChecks.length > 0) {
+      properties.push(`\\* domain の関数の判断は今の状態の役割の表と同じ。`, `DomainMatchesTable ==\n  \\A u \\in Users : \\A s \\in DOMAIN ${owners} :\n    ${decisionChecks.join('\n    /\\ ')}`);
+    }
+  }
   const tla = [
     `---- MODULE ${moduleName} ----`,
     `\\* astack-formal の生成器が書いた。手で直さない。`,
-    `\\* 元: ${expectation.permissions} と *.reactive.tsx のサーバー部と setter。`,
+    `\\* 元: ${sources}。`,
     `EXTENDS Integers, FiniteSets, TLC`,
     ``,
     `CONSTANT Null`,
@@ -240,16 +453,18 @@ export function generateAppModel(input: GenerateInput): GeneratedModel {
     `Deny == [ok |-> FALSE, val |-> Null]`,
     `Allow(v) == [ok |-> TRUE, val |-> v]`,
     ``,
-    `\\* 権限ヘルパー (${expectation.permissions})`,
-    ...helperDefinitions.flatMap((definition) => [definition, '']),
-    `\\* setter を使うコンポーネントのサーバー部`,
+    `\\* 権限の関数 (H_ は async で [ok, val] を返す。F_ は純粋関数で値を返す)`,
+    ...[...new Set(context.translated.values())].flatMap((fn) => [fn.definition, '']),
+    `\\* 書き込みの前のサーバー部と権限の確認`,
     ...guards.flatMap((guard) => [guard, '']),
-    `\\* 期待の表 (expect.json)`,
+    `\\* 期待 (expect.json)`,
     ...rules,
     `InScope(u, s) ==`,
-    `  \\/ (Get(${tableVar(owner.table)}, s) # Null /\\ Get(${tableVar(owner.table)}, s).${owner.user} = u)`,
-    `  \\/ \\E m \\in DOMAIN ${tableVar(member.table)} : ${tableVar(member.table)}[m].${member.user} = u /\\ ${tableVar(member.table)}[m].${member.scope} = s`,
+    `  \\/ (Get(${owners}, s) # Null /\\ Get(${owners}, s).${owner.user} = u)`,
+    `  \\/ \\E m \\in DOMAIN ${members} : ${members}[m].${member.user} = u /\\ ${members}[m].${member.scope} = s`,
     ``,
+    ...roleDefinitions,
+    ...decisionDefinitions,
     `Init ==`,
     ...tables.map((table) => `  /\\ ${tableVar(table)} = Seed_${table}`),
     `  /\\ last = Null`,
@@ -261,10 +476,7 @@ export function generateAppModel(input: GenerateInput): GeneratedModel {
     ``,
     `Spec == Init /\\ [][Next]_vars`,
     ``,
-    `\\* 通った書き込みは期待の表のヘルパーも通る。`,
-    `WritesFollowRule == last = Null \\/ last.rule`,
-    `\\* 通った書き込みの書き手はその範囲の持ち主かメンバーである。`,
-    `RemovedMemberCannotWrite == last = Null \\/ last.member`,
+    ...properties,
     `====`,
     ``,
   ].join('\n');
