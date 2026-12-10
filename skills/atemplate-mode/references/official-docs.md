@@ -1,7 +1,7 @@
 # 工程ごとに読む公式ページ
 
-`R:` は `atemplate doctor` が出す reactive-state の根の URL です。`U:` は Upwind の根の URL です。
-ページの中身は写していません。必ず URL を開いて読みます。
+`R:` は `atemplate doctor` が出力する reactive-state のベース URL です。`U:` は Upwind のベース URL です。
+ページの内容は転載していません。必ず URL を開いて読みます。
 
 reactive-state の各ページには Copy prompt があります。作業がそのプロンプトに合うときはプロンプトの規則も守ります。
 
@@ -11,14 +11,14 @@ reactive-state の各ページには Copy prompt があります。作業がそ�
 | -- | -- |
 | 規則の要約と AGENTS.md 用の文 | `R:ai/agents.md` |
 | 言葉の意味 | `R:reference/glossary.md` |
-| 入っている Upwind で使えるもの | `U:resources/release-status.md` |
+| インストールされている Upwind で使える機能 | `U:resources/release-status.md` |
 | エージェントが dev サーバーを待つ方法 | `U:get-started/agents.md` |
 
 ## 工程ごと
 
 | 工程 | ページ |
 | -- | -- |
-| 入れる | `R:getting-started/quickstart.md` `U:get-started/existing-app.md` |
+| 導入 | `R:getting-started/quickstart.md` `U:get-started/existing-app.md` |
 | 既存の画面を移す | `R:guides/adopt-in-existing-app.md` `R:concepts/reactive-components.md` |
 | 権限 | `R:concepts/authorization.md` `R:guides/route-middleware.md` |
 | state と更新 | `R:concepts/state.md` `R:concepts/live-updates.md` `R:concepts/sharing-and-caching.md` |

@@ -73,11 +73,11 @@ export async function launch(options: LaunchOptions): Promise<LaunchState> {
   const app = path.resolve(options.app);
   const existing = readLaunch(app);
   if (existing !== null && alive(existing.pid)) {
-    throw new Error(`${app} では pid ${existing.pid} がもう動いている（${existing.url}）。atemplate cleanup --app ${app} で止める。`);
+    throw new Error(`${app} では pid ${existing.pid} が既に実行中（${existing.url}）。atemplate cleanup --app ${app} で停止する。`);
   }
   // node_modules/.bin を使わない。link: の先が install の後にできると bin が張られないため。
   const bin = path.join(app, 'node_modules', '@arkorlab', 'reactive-state', 'src', 'cli', 'reactive.ts');
-  if (!existsSync(bin)) throw new Error(`${bin} が無い。アプリの依存を入れる。`);
+  if (!existsSync(bin)) throw new Error(`${bin} が無い。アプリの依存をインストールする。`);
   if (options.fresh === true) rmSync(path.join(app, '.data', 'authority'), { recursive: true, force: true });
   const runDir = path.dirname(statePath(app));
   mkdirSync(runDir, { recursive: true });
@@ -135,7 +135,7 @@ export interface InstanceCheck {
 /** 立てたインスタンスが検証に使えるかを読むだけで調べる。 */
 export async function instanceDoctor(app: string): Promise<InstanceCheck> {
   const state = readLaunch(app);
-  if (state === null) return { ok: false, lines: ['launch.json が無い。atemplate launch で立てる。'] };
+  if (state === null) return { ok: false, lines: ['launch.json が無い。atemplate launch で起動する。'] };
   const lines = [`pid ${state.pid} ${alive(state.pid) ? '動いている' : '止まっている'}`, `url ${state.url}`];
   if (!alive(state.pid)) return { ok: false, lines };
   try {

@@ -8,7 +8,7 @@
 4. pstack の **architect** で形を決めます。`atemplate/rules/reactive.md` の「値をどこに持つか」と「state の粒度」で判断します。
 5. 権限の判断を `src/domain/` の純粋関数で書き、`pnpm test` と `pnpm mutation` と `pnpm oracles` を通します。
 6. `.reactive.tsx` と `*.authz.ts` とサーバー操作を書きます。pstack の Feature のプレイブックどおりにサブエージェントに任せてかまいません。kickoff には pstack と atemplate の worker.md を読ませます。
-7. `pnpm check` と `pnpm atemplate verify` を通します。表と違うセルは表かコードのどちらが正しいかを決めてから直します。表を黙って合わせません。
+7. `pnpm check` と `pnpm atemplate verify` を通します。表と違うセルは表かコードのどちらが正しいかを決めてから修正します。表を黙って合わせません。
 8. 設計が割れたら pstack の **interrogate** で、漏らす攻撃と権限を越える攻撃と順番を崩す攻撃を試させます。
 9. pstack の **Opening a PR** に進みます。
 

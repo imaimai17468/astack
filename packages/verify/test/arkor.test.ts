@@ -36,7 +36,7 @@ test('ルートの種類を prerenders から決め、期待と比べる', () =>
   assert.deepEqual(checkRoutes(value, { '/': 'partial' }).map((each) => each.what), ['期待 partial、実際 static']);
 });
 
-test('殻と配るファイルのカナリアと秘密を見つける', () => {
+test('静的シェルと配信ファイル内のカナリアと秘密情報を検出する', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'atemplate-arkor-'));
   const value = bundle(dir, '<h1>ATEMPLATE_CANARY_x</h1>', 'var k="sk_live_abcdefghijklmn"');
   assert.equal(scanShells(value, dir, NEEDLES).filter((each) => each.kind === 'canary').length, 2);

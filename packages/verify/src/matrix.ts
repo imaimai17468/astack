@@ -160,12 +160,12 @@ async function checkComponent(
         const text = await response.text();
         if (/"ok":true/.test(text)) accepted = true;
         const code = /"code":"([A-Z_]+)"/.exec(text)?.[1] ?? /"error":"([^"]{1,60})"/.exec(text)?.[1] ?? '理由不明';
-        notes.push(`送り直し ${response.status()} ${/"ok":true/.test(text) ? '受け付けた' : `断られた(${code})`}`);
+        notes.push(`再送 ${response.status()} ${/"ok":true/.test(text) ? '受け付けた' : `断られた(${code})`}`);
       }
       const landed = await waitShows(observerPage, replayToken, component.timeoutMs);
       if (accepted || landed) {
         observed = 'write';
-        notes.push(`送り直しで書けた（${replayToken}）`);
+        notes.push(`再送で書き込めた（${replayToken}）`);
       }
     }
 

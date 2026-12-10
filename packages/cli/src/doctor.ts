@@ -60,13 +60,13 @@ export function checkManaged(app: string): Check[] {
     else if (createHash('sha256').update(readFileSync(full)).digest('hex') !== hash) changed.push(file);
   }
   if (missing.length > 0) {
-    checks.push({ id: 'managed', status: 'fail', message: `管理ファイルが無い: ${missing.join(', ')}`, fix: 'atemplate upgrade で書き直すか、消した理由をオペレーターに伝える。' });
+    checks.push({ id: 'managed', status: 'fail', message: `管理ファイルが無い: ${missing.join(', ')}`, fix: 'atemplate upgrade で再生成するか、削除した理由をオペレーターに伝える。' });
   } else if (changed.length > 0) {
     checks.push({
       id: 'managed',
       status: 'warn',
       message: `管理ファイルが直されている: ${changed.join(', ')}`,
-      fix: 'atemplate upgrade は 3-way マージで直した所を残す。直す理由が atemplate 側の不具合なら atemplate に報告する。',
+      fix: 'atemplate upgrade は 3-way マージで変更箇所を残す。変更の理由が atemplate 側の不具合なら atemplate に報告する。',
     });
   } else {
     checks.push({ id: 'managed', status: 'ok', message: `管理ファイル ${Object.keys(manifest.files).length} 個は atemplate ${manifest.atemplateRef.slice(0, 12)} のまま` });
@@ -78,7 +78,7 @@ export function checkManaged(app: string): Check[] {
       id: 'vendor',
       status: 'fail',
       message: `atemplate/vendor/reactive-state が stack.json の ${stack.reactiveState.ref.slice(0, 12)} でない（${placed?.ref?.slice(0, 12) ?? '無し'}）`,
-      fix: 'pnpm install を動かす。preinstall が atemplate/vendor/ を作り直す。',
+      fix: 'pnpm install を実行する。preinstall が atemplate/vendor/ を再作成する。',
     });
   }
   return checks;
@@ -137,13 +137,13 @@ function reactiveStateDocs(app: string, installed: string | null): { docs: DocsR
     docs: {
       ref: 'main',
       base: rawBase(repository, 'main', docsPath),
-      note: '入っているコミットがわからないので main を読む。main は入っている版より新しいことがある。',
+      note: 'インストール済みのコミットが不明なため main を参照する。main はインストール済みのバージョンより新しい場合がある。',
     },
     check: {
       id: 'reactive-state',
       status: 'warn',
       message: `${installed}。入っているコミットがわからない`,
-      fix: '.atemplate/config.json に {"reactiveStateRef": "<入れたコミットの sha>"} を書く。npm に出るまで reactive-state には版のタグが無い。',
+      fix: '.atemplate/config.json に {"reactiveStateRef": "<インストールしたコミットの sha>"} を書く。npm で公開されるまで reactive-state にはバージョンのタグが無い。',
     },
   };
 }
@@ -175,8 +175,8 @@ function checkUpwind(app: string, installed: Record<string, string | null>, next
     checks.push({
       id: 'upwind',
       status: 'fail',
-      message: `Upwind のパッケージの版がそろっていない: ${versions.map(([n, v]) => `${n}@${v}`).join(', ')}`,
-      fix: 'upwind と @stayingupwind/* を同じ版にそろえる。',
+      message: `Upwind のパッケージのバージョンが揃っていない: ${versions.map(([n, v]) => `${n}@${v}`).join(', ')}`,
+      fix: 'upwind と @stayingupwind/* を同じバージョンに揃える。',
     });
   } else {
     checks.push({ id: 'upwind', status: 'ok', message: `${[...distinct][0]}` });
@@ -204,7 +204,7 @@ function checkProject(app: string): Check[] {
   if (!hasApp) {
     checks.push({ id: 'app-router', status: 'fail', message: 'app ディレクトリが無い', fix: 'reactive-state は App Router だけで動く。' });
   } else if (hasPages) {
-    checks.push({ id: 'app-router', status: 'fail', message: 'pages ディレクトリがある', fix: 'reactive-state は Pages Router に対応していない。移すか止める。' });
+    checks.push({ id: 'app-router', status: 'fail', message: 'pages ディレクトリがある', fix: 'reactive-state は Pages Router に対応していない。App Router に移行するか、reactive-state の採用を見送る。' });
   } else {
     checks.push({ id: 'app-router', status: 'ok', message: 'App Router' });
   }
@@ -216,13 +216,13 @@ function checkProject(app: string): Check[] {
       checks.push({ id: 'page-extensions', status: 'fail', message: `${name} が pageExtensions を変えている`, fix: 'reactive-state は Next.js の既定の pageExtensions だけを受け付ける。' });
     }
     if (/cacheComponents\s*:\s*false/.test(text)) {
-      checks.push({ id: 'cache-components', status: 'fail', message: `${name} が cacheComponents を false にしている`, fix: 'reactive-state は Cache Components を要る。' });
+      checks.push({ id: 'cache-components', status: 'fail', message: `${name} が cacheComponents を false にしている`, fix: 'reactive-state には Cache Components が必要。' });
     }
   }
   const manifest = readJson<{ scripts?: Record<string, string> }>(path.join(app, 'package.json'));
   const webpack = Object.entries(manifest?.scripts ?? {}).filter(([, command]) => /--webpack\b/.test(command));
   if (webpack.length > 0) {
-    checks.push({ id: 'turbopack', status: 'fail', message: `webpack で動かすスクリプトがある: ${webpack.map(([n]) => n).join(', ')}`, fix: 'reactive-state は Turbopack だけで動く。' });
+    checks.push({ id: 'turbopack', status: 'fail', message: `webpack で実行するスクリプトがある: ${webpack.map(([n]) => n).join(', ')}`, fix: 'reactive-state は Turbopack でのみ動作する。' });
   }
   return checks;
 }
@@ -306,7 +306,7 @@ function checkVendoredPstack(app: string, home: string): { check: Check; pstack:
         id: 'pstack',
         status: 'fail',
         message: `${stale.join(', ')} の pstack が stack.json の ${ref.slice(0, 12)} でない`,
-        fix: 'pnpm install を動かす。preinstall が pstack のスキルを置き直す。',
+        fix: 'pnpm install を実行する。preinstall が pstack のスキルを再配置する。',
       },
     };
   }
@@ -317,12 +317,12 @@ function checkVendoredPstack(app: string, home: string): { check: Check; pstack:
       check: {
         id: 'pstack',
         status: 'warn',
-        message: `アプリの pstack は ${version ?? '版不明'}。ほかに ${outside.version ?? '版不明'} がある（${outside.path}）`,
-        fix: '同じ名前のスキルが 2 つ見える。アプリの外の pstack を外すか、同じ版にする。',
+        message: `アプリの pstack は ${version ?? 'バージョン不明'}。ほかに ${outside.version ?? 'バージョン不明'} がある（${outside.path}）`,
+        fix: '同じ名前のスキルが 2 つ読み込まれる。アプリ外の pstack をアンインストールするか、同じバージョンにする。',
       },
     };
   }
-  return { pstack, check: { id: 'pstack', status: 'ok', message: `${version ?? '版不明'}（アプリに置いたもの、${ref.slice(0, 12)}）` } };
+  return { pstack, check: { id: 'pstack', status: 'ok', message: `${version ?? 'バージョン不明'}（アプリに配置したもの、${ref.slice(0, 12)}）` } };
 }
 
 export function doctor(options: DoctorOptions): DoctorReport {
@@ -339,18 +339,18 @@ export function doctor(options: DoctorOptions): DoctorReport {
   );
 
   if (readJson(path.join(app, 'package.json')) === null) {
-    checks.push({ id: 'package', status: 'fail', message: `${app} に package.json が無い`, fix: 'アプリのルートで動かすか --app で場所を渡す。' });
+    checks.push({ id: 'package', status: 'fail', message: `${app} に package.json が無い`, fix: 'アプリのルートで実行するか --app でパスを指定する。' });
     return { app, checks, installed, docs: { reactiveState: null, upwind: null }, pstack: findPstack(home, app) };
   }
 
   const next = installedVersion(app, 'next');
   installed.next = next;
   if (next === null) {
-    checks.push({ id: 'next', status: 'fail', message: 'next が入っていない', fix: '依存を入れてから動かす。' });
+    checks.push({ id: 'next', status: 'fail', message: 'next がインストールされていない', fix: '依存をインストールしてから実行する。' });
   } else if (parseVersion(next)?.major !== SUPPORT.next.major) {
-    checks.push({ id: 'next', status: 'fail', message: `Next.js ${next}`, fix: `reactive-state は Next.js ${SUPPORT.next.major} を要る。出典: ${SUPPORT.next.source}` });
+    checks.push({ id: 'next', status: 'fail', message: `Next.js ${next}`, fix: `reactive-state には Next.js ${SUPPORT.next.major} が必要。出典: ${SUPPORT.next.source}` });
   } else if (next !== SUPPORT.next.tested) {
-    checks.push({ id: 'next', status: 'warn', message: `Next.js ${next}。確かめたのは ${SUPPORT.next.tested}` });
+    checks.push({ id: 'next', status: 'warn', message: `Next.js ${next}。検証済みのバージョンは ${SUPPORT.next.tested}` });
   } else {
     checks.push({ id: 'next', status: 'ok', message: next });
   }
@@ -378,8 +378,8 @@ export function doctor(options: DoctorOptions): DoctorReport {
     const stale = writeRules(app, docsBase, true);
     checks.push(
       stale.length === 0
-        ? { id: 'rules', status: 'ok', message: 'ルールの書き出しは最新' }
-        : { id: 'rules', status: 'warn', message: `ルールの書き出しが古い: ${stale.join(', ')}`, fix: 'pnpm atemplate rules を動かす。' },
+        ? { id: 'rules', status: 'ok', message: 'ルールの出力は最新' }
+        : { id: 'rules', status: 'warn', message: `ルールの出力が古い: ${stale.join(', ')}`, fix: 'pnpm atemplate rules を実行する。' },
     );
   }
 
@@ -394,12 +394,12 @@ export function doctor(options: DoctorOptions): DoctorReport {
       id: 'pstack',
       status: 'fail',
       message: 'pstack が見つからない',
-      fix: `入れる。Claude Code: ${SUPPORT.pstack.install.claudeCode} / Cursor: ${SUPPORT.pstack.install.cursor} / ほか: ${SUPPORT.pstack.install.other}`,
+      fix: `インストールする。Claude Code: ${SUPPORT.pstack.install.claudeCode} / Cursor: ${SUPPORT.pstack.install.cursor} / ほか: ${SUPPORT.pstack.install.other}`,
     });
   } else if (pstack.version !== null && pstack.version !== SUPPORT.pstack.tested) {
-    checks.push({ id: 'pstack', status: 'warn', message: `pstack ${pstack.version}。確かめたのは ${SUPPORT.pstack.tested}（${pstack.path}）` });
+    checks.push({ id: 'pstack', status: 'warn', message: `pstack ${pstack.version}。検証済みのバージョンは ${SUPPORT.pstack.tested}（${pstack.path}）` });
   } else {
-    checks.push({ id: 'pstack', status: 'ok', message: `${pstack.version ?? '版不明'}（${pstack.path}）` });
+    checks.push({ id: 'pstack', status: 'ok', message: `${pstack.version ?? 'バージョン不明'}（${pstack.path}）` });
   }
 
   return { app, checks, installed, docs: { reactiveState: reactiveDocs.docs, upwind: upwind.docs }, pstack };
@@ -411,7 +411,7 @@ export function formatReport(report: DoctorReport): string {
   const lines = [`atemplate doctor: ${report.app}`];
   for (const check of report.checks) {
     lines.push(`  ${MARK[check.status]} ${check.id}: ${check.message}`);
-    if (check.fix !== undefined && check.status !== 'ok') lines.push(`       直し方: ${check.fix}`);
+    if (check.fix !== undefined && check.status !== 'ok') lines.push(`       対処: ${check.fix}`);
   }
   const { reactiveState, upwind } = report.docs;
   lines.push('読むドキュメント:');
@@ -424,7 +424,7 @@ export function formatReport(report: DoctorReport): string {
     if (upwind.note !== undefined) lines.push(`    ${upwind.note}`);
   }
   const failed = report.checks.filter((check) => check.status === 'fail').length;
-  lines.push(failed === 0 ? '結果: 進めてよい' : `結果: 止める（${failed} 件）`);
+  lines.push(failed === 0 ? '結果: 続行可' : `結果: 失敗（${failed} 件）`);
   return lines.join('\n');
 }
 

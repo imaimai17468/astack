@@ -71,7 +71,7 @@ test('Next.js 15 と React 19.2 では止まる', () => {
   assert.equal(statusOf(report, 'react'), 'fail');
 });
 
-test('確かめていない Next.js 16 の版は警告にとどめる', () => {
+test('検証していない Next.js 16 のバージョンは警告にとどめる', () => {
   const { app, home } = fixture({ ...GOOD, next: '16.4.6' });
   const report = doctor({ app, home, nodeVersion: '24.15.0' });
   assert.equal(statusOf(report, 'next'), 'warn');
@@ -84,7 +84,7 @@ test('コミットがわからない reactive-state は main を読み警告す�
   assert.equal(report.docs.reactiveState?.ref, 'main');
 });
 
-test('pages ディレクトリと pageExtensions と cacheComponents false と webpack を止める', () => {
+test('pages ディレクトリと pageExtensions と cacheComponents false と webpack を失敗にする', () => {
   const { app, home } = fixture(GOOD, (dir) => {
     mkdirSync(path.join(dir, 'src', 'pages'), { recursive: true });
     write(path.join(dir, 'next.config.ts'), "export default { pageExtensions: ['page.tsx'], cacheComponents: false };");
@@ -96,13 +96,13 @@ test('pages ディレクトリと pageExtensions と cacheComponents false と w
   }
 });
 
-test('Upwind の版がそろっていなければ止める', () => {
+test('Upwind のバージョンが揃っていなければ失敗にする', () => {
   const { app, home } = fixture({ ...GOOD, upwind: '0.4.0', '@stayingupwind/adapter': '0.3.0' });
   const report = doctor({ app, home, nodeVersion: '24.15.0' });
   assert.equal(statusOf(report, 'upwind'), 'fail');
 });
 
-test('Upwind 0.4.0 のアダプタと Next.js 16.5 の組み合わせを止める', () => {
+test('Upwind 0.4.0 のアダプタと Next.js 16.5 の組み合わせを失敗にする', () => {
   const { app, home } = fixture({ ...GOOD, next: '16.5.0', upwind: '0.4.0', '@stayingupwind/adapter': '0.4.0' });
   const report = doctor({ app, home, nodeVersion: '24.15.0' });
   assert.equal(statusOf(report, 'upwind-next'), 'fail');
@@ -116,7 +116,7 @@ test('Upwind 0.5.0 はタグのドキュメントを読む', () => {
   assert.equal(report.docs.upwind?.base, 'https://raw.githubusercontent.com/arkorlab/upwind/v0.5.0/web-site/src/content/docs/');
 });
 
-test('pstack が無ければ止めて入れ方を出す', () => {
+test('pstack が無ければ失敗にしてインストール方法を出力する', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'atemplate-doctor-'));
   const { app } = fixture(GOOD);
   const report = doctor({ app, home: root, nodeVersion: '24.15.0' });
@@ -125,13 +125,13 @@ test('pstack が無ければ止めて入れ方を出す', () => {
   assert.match(check?.fix ?? '', /npx skills add backnotprop\/pstack/);
 });
 
-test('package.json の無い場所では止める', () => {
+test('package.json の無いディレクトリでは失敗にする', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'atemplate-doctor-'));
   const report = doctor({ app: root, home: root, nodeVersion: '24.15.0' });
   assert.equal(statusOf(report, 'package'), 'fail');
 });
 
-test('管理ファイルが直されていれば警告し、無ければ止める。vendor の版も見る', async () => {
+test('管理ファイルが変更されていれば警告し、無ければ失敗にする。vendor のバージョンも確認する', async () => {
   const { createHash } = await import('node:crypto');
   const { app, home } = fixture(GOOD, (dir) => {
     write(path.join(dir, 'next.config.ts'), 'export default {};');
@@ -167,7 +167,7 @@ test('アプリに置いた pstack を見る。外に pstack が無くても通�
   assert.equal(report.pstack?.path, path.join(app, '.claude', 'skills', 'poteto-mode', 'SKILL.md'));
 });
 
-test('アプリの pstack が stack.json の ref でなければ止めて pnpm install を勧める', () => {
+test('アプリの pstack が stack.json の ref でなければ失敗にして pnpm install を勧める', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'atemplate-doctor-'));
   const { app } = fixture(GOOD, (dir) => {
     placePstack(dir, ['.claude/skills']);
@@ -179,7 +179,7 @@ test('アプリの pstack が stack.json の ref でなければ止めて pnpm i
   assert.match(check?.fix ?? '', /pnpm install/);
 });
 
-test('アプリの外に版の違う pstack があれば警告する', () => {
+test('アプリの外にバージョンの異なる pstack があれば警告する', () => {
   const { app, home } = fixture(GOOD, (dir, homeDir) => {
     placePstack(dir, ['.claude/skills', '.agents/skills']);
     write(path.join(homeDir, '.claude', 'plugins', 'cache', 'cursor-plugins', 'pstack', '0.15.51', '.cursor-plugin', 'plugin.json'), { name: 'pstack', version: '0.15.40' });
@@ -189,7 +189,7 @@ test('アプリの外に版の違う pstack があれば警告する', () => {
   assert.match(check?.message ?? '', /0\.15\.40/);
 });
 
-test('雛形の pstack の版は対応表の確かめた版と同じ', () => {
+test('テンプレートの pstack のバージョンは対応表の検証済みバージョンと同じ', () => {
   const stack = JSON.parse(readFileSync(path.join(import.meta.dirname, '..', '..', '..', 'template', 'atemplate', 'stack.json'), 'utf8')) as { pstack: { version: string } };
   assert.equal(stack.pstack.version, SUPPORT.pstack.tested);
 });

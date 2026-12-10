@@ -9,7 +9,7 @@ import { SKILL_DIRS, contentHash, installSkills, readCatalogs, rewriteCatalog } 
 
 const REPO = path.resolve(import.meta.dirname, '..', '..', '..');
 
-test('雛形を書き出し、ref と管理ファイルのハッシュを記録する', () => {
+test('テンプレートを生成し、ref と管理ファイルのハッシュを記録する', () => {
   const dir = path.join(mkdtempSync(path.join(tmpdir(), 'create-atemplate-')), 'My App');
   const manifest = copyTemplate(REPO, dir, 'abc123');
   assert.equal(JSON.parse(readFileSync(path.join(dir, 'atemplate', 'stack.json'), 'utf8')).atemplate.ref, 'abc123');
@@ -18,13 +18,13 @@ test('雛形を書き出し、ref と管理ファイルのハッシュを記録�
   assert.deepEqual(Object.keys(manifest.files).sort(), JSON.parse(readFileSync(path.join(REPO, 'template', 'atemplate', 'managed.json'), 'utf8')).files.sort());
 });
 
-test('空でない場所には書き出さない', () => {
+test('空でないディレクトリには生成しない', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'create-atemplate-'));
   writeFileSync(path.join(dir, 'x'), '');
   assert.throws(() => copyTemplate(REPO, dir, 'abc'), /空でない/);
 });
 
-test('pnpm-workspace.yaml の catalog を読んで版に書き換える', () => {
+test('pnpm-workspace.yaml の catalog を読んでバージョンに書き換える', () => {
   const catalogs = readCatalogs(`packages:\n  - packages/*\n\ncatalog:\n  react: 19.3.1\n  '@types/node': 24.19.2 # 注\ncatalogs:\n  typescript-api:\n    typescript: 7.1.0-beta\n`);
   assert.deepEqual(catalogs, { default: { react: '19.3.1', '@types/node': '24.19.2' }, 'typescript-api': { typescript: '7.1.0-beta' } });
   const manifest = rewriteCatalog(
@@ -35,7 +35,7 @@ test('pnpm-workspace.yaml の catalog を読んで版に書き換える', () => 
   assert.throws(() => rewriteCatalog({ dependencies: { y: 'catalog:' } }, catalogs), /catalog default に y が無い/);
 });
 
-test('中身のハッシュはファイルの並びと中身で決まる', () => {
+test('内容のハッシュはファイルの並びと内容で決まる', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'atemplate-hash-'));
   mkdirSync(path.join(dir, 'src'));
   writeFileSync(path.join(dir, 'src', 'a.ts'), 'a');
@@ -46,7 +46,7 @@ test('中身のハッシュはファイルの並びと中身で決まる', () =>
   assert.notEqual(contentHash(dir), first);
 });
 
-test('雛形の形式検証の期待は formal/ のものと同じ', () => {
+test('テンプレートの形式検証の期待は formal/ のものと同じ', () => {
   assert.equal(
     readFileSync(path.join(REPO, 'template', '.atemplate', 'formal.expect.json'), 'utf8'),
     readFileSync(path.join(REPO, 'formal', 'app', 'template.expect.json'), 'utf8'),
@@ -65,7 +65,7 @@ function pstackSource() {
   return dir;
 }
 
-test('pstack のスキルを Claude Code と Codex の場所に置き、git には入れない', () => {
+test('pstack のスキルを Claude Code と Codex の配置先に配置し、Git の管理対象外にする', () => {
   const source = pstackSource();
   const app = mkdtempSync(path.join(tmpdir(), 'atemplate-app-'));
   const skipped = installSkills(source, app, { source: 'pstack', ref: 'r1', version: '1.0.0' });
@@ -89,7 +89,7 @@ test('利用者が置いた同じ名前のスキルには触れない', () => {
   assert.ok(existsSync(path.join(app, '.agents', 'skills', 'tdd', '.atemplate-source.json')));
 });
 
-test('ref が変わったら置き直し、上流で消えたスキルを片付ける', () => {
+test('ref が変わったら再配置し、上流で削除されたスキルを削除する', () => {
   const source = pstackSource();
   const app = mkdtempSync(path.join(tmpdir(), 'atemplate-app-'));
   mkdirSync(path.join(app, '.claude', 'skills', 'mine'), { recursive: true });
@@ -101,7 +101,7 @@ test('ref が変わったら置き直し、上流で消えたスキルを片付�
   assert.equal(readFileSync(path.join(app, '.claude', 'skills', 'poteto-mode', 'SKILL.md'), 'utf8'), 'v2');
 });
 
-test('雛形は pstack の版とコミットを固定している', () => {
+test('テンプレートは pstack のバージョンとコミットを固定している', () => {
   const stack = JSON.parse(readFileSync(path.join(REPO, 'template', 'atemplate', 'stack.json'), 'utf8'));
   assert.equal(stack.pstack.repo, 'backnotprop/pstack');
   assert.match(stack.pstack.ref, /^[0-9a-f]{40}$/);

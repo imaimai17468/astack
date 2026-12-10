@@ -8,6 +8,6 @@
     "atemplate": "node packages/cli/src/cli.ts",
     "test": "pnpm -r --no-bail test",
     "typecheck": "pnpm -r typecheck",
-    "check": "node tools/check-skills.ts && node tools/codex-policy.ts --check"
+    "check": "node tools/check-skills.ts && node tools/check-terms.ts && node tools/codex-policy.ts --check && node --test 'tools/*.test.ts'"
   }
 }

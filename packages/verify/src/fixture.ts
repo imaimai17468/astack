@@ -35,7 +35,7 @@ function pnpmOf(repo: string): readonly string[] {
 export function packReactiveState(ref: string, cache: string, log: (line: string) => void): { repo: string; tarball: string } {
   const repo = path.join(cache, 'reactive-state', ref);
   if (!existsSync(path.join(repo, '.git'))) {
-    log(`reactive-state ${ref} を取ってくる`);
+    log(`reactive-state ${ref} を取得する`);
     mkdirSync(repo, { recursive: true });
     run('git', ['init', '-q'], repo);
     run('git', ['remote', 'add', 'origin', `https://github.com/${SUPPORT.reactiveState.repository}.git`], repo);
@@ -45,7 +45,7 @@ export function packReactiveState(ref: string, cache: string, log: (line: string
   const packs = path.join(repo, '.atemplate-pack');
   const existing = existsSync(packs) ? readdirSync(packs).find((name) => name.endsWith('.tgz')) : undefined;
   if (existing !== undefined) return { repo, tarball: path.join(packs, existing) };
-  log('reactive-state の依存を入れて pack する');
+  log('reactive-state の依存をインストールして pack する');
   const pnpm = pnpmOf(repo);
   run('npx', [...pnpm, 'install', '--frozen-lockfile'], repo);
   mkdirSync(packs, { recursive: true });
@@ -132,7 +132,7 @@ export function createFixture(options: FixtureOptions): string {
   mkdirSync(path.join(dir, '.atemplate'), { recursive: true });
   writeFileSync(path.join(dir, '.atemplate', 'config.json'), `${JSON.stringify({ reactiveStateRef: ref }, null, 2)}\n`);
   cpSync(path.join(import.meta.dirname, '..', 'fixture', 'verify.json'), path.join(dir, '.atemplate', 'verify.json'));
-  log('fixture アプリの依存を入れる');
+  log('fixture アプリの依存をインストールする');
   run('npx', [...pnpmOf(repo), 'install'], dir);
   // 差分で回避策を調べられるように最初の状態をコミットしておく。
   writeFileSync(path.join(dir, '.gitignore'), 'node_modules/\n.next/\n.data/\n.reactive/.input-digest\n.reactive/.lock\n.atemplate/evidence/\n.atemplate/run/\nvendor/\n');

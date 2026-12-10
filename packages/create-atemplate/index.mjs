@@ -91,19 +91,19 @@ async function main(argv) {
     ref = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: source, encoding: 'utf8' }).trim();
   } else {
     ref = await resolveRemote(values.ref);
-    log(`atemplate ${ref.slice(0, 12)} を取ってくる`);
+    log(`atemplate ${ref.slice(0, 12)} を取得する`);
     source = await downloadRepo(ref);
   }
   copyTemplate(source, dir, ref);
-  log(`${dir} に書き出した（atemplate ${ref.slice(0, 12)}）`);
+  log(`${dir} に生成した（atemplate ${ref.slice(0, 12)}）`);
 
   if (values['skip-install'] !== true) {
     const env = values.local === undefined ? process.env : { ...process.env, ATEMPLATE_LOCAL: source };
     log('reactive-state と atemplate の実行部を atemplate/vendor/ に置く');
     execFileSync(process.execPath, ['atemplate/bin/sync.mjs'], { cwd: dir, stdio: 'inherit', env });
-    log('依存を入れる');
+    log('依存をインストールする');
     execFileSync('pnpm', ['install'], { cwd: dir, stdio: 'inherit', env });
-    log('ルールを Claude Code・Cursor・Codex の場所に書き出す');
+    log('ルールを Claude Code・Cursor・Codex の配置先に出力する');
     execFileSync(process.execPath, ['atemplate/vendor/atemplate/cli/src/cli.ts', 'rules'], { cwd: dir, stdio: 'inherit', env });
   }
   if (values['no-git'] !== true) {
@@ -115,9 +115,9 @@ async function main(argv) {
     [
       '',
       `cd ${path.relative(process.cwd(), dir) || '.'}`,
-      'pnpm atemplate doctor     # 版と pstack と管理ファイルを確かめる',
+      'pnpm atemplate doctor     # バージョン、pstack、管理ファイルの確認',
       'pnpm dev               # reactive dev',
-      'pnpm atemplate verify     # 検証を全部回す',
+      'pnpm atemplate verify     # 全検証の実行',
     ].join('\n'),
   );
   return 0;

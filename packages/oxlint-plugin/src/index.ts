@@ -203,7 +203,7 @@ const operationTransaction: Rule = {
                 node,
                 message:
                   `${name}: ${isWrite ? `db.${method} の書き込み` : `${callee} の権限チェック`}が db.transaction の外にあります。` +
-                  '権限チェックと書き込みを同じ `await db.transaction(async () => { ... })` の中に入れます。外で確かめると、確かめた後に権限が変わっても書けてしまいます。' +
+                  '権限チェックと書き込みを同じ `await db.transaction(async () => { ... })` の中に置きます。外で確認すると、確認の後に権限が変わっても書き込めてしまいます。' +
                   `出典: ${DOCS}concepts/server-operations.md`,
               });
             }
@@ -239,7 +239,7 @@ function rootIdentifier(node: Node): string | null {
 const setterWriteCheck: Rule = {
   meta: {
     type: 'problem',
-    docs: { description: 'フィールドの setter を使うコンポーネントはサーバー部で書く権限を確かめる' },
+    docs: { description: 'フィールドの setter を使うコンポーネントはサーバー部で書き込み権限を確認する' },
     schema: [{ type: 'object', properties: { writeGuards: { type: 'string' } }, additionalProperties: false }],
   },
   create(context) {
@@ -294,7 +294,7 @@ const setterWriteCheck: Rule = {
               message:
                 `${setter.name as string} でフィールド ${text} に書くのに、サーバー部に書く権限のチェックがありません` +
                 `（呼んでいるもの: ${called.filter((name) => GUARDS.test(name)).join(', ') || '無し'}）。` +
-                '最初の useReactiveState の前で書く権限を確かめます。authority は書き込みのたびにサーバー部を走らせ直すので、読む権限のチェックしか無いと読める人が皆書けます。' +
+                '最初の useReactiveState の前で書き込み権限を確認します。authority は書き込みのたびにサーバー部を再実行するため、読み取り権限のチェックしか無いと、読み取れるユーザー全員が書き込めます。' +
                 '読む人と書く人で画面を分けるなら、親で権限を読んで読み取り用と編集用のコンポーネントを選びます。' +
                 `出典: ${DOCS}concepts/authorization.md`,
             });
@@ -353,7 +353,7 @@ const noSessionInUseCache: Rule = {
         if (name !== null && SESSION_APIS.has(name)) {
           context.report({
             node,
-            message: `'use cache' の中で ${name}() を読んでいます。キャッシュは人をまたいで共有されるので、ある人の値が別の人に出ます。セッションを読むのは 'use cache' の外にして、要る値だけを引数で渡します。`,
+            message: `'use cache' の中で ${name}() を読んでいます。キャッシュは人をまたいで共有されるので、ある人の値が別の人に出ます。セッションを読むのは 'use cache' の外にして、必要な値だけを引数で渡します。`,
           });
         }
       });

@@ -91,7 +91,7 @@ function merge(ours: string, base: string, theirs: string): { text: string; conf
   writeFileSync(files[0] as string, ours);
   writeFileSync(files[1] as string, base);
   writeFileSync(files[2] as string, theirs);
-  const result = spawnSync('git', ['merge-file', '-p', '-L', 'アプリ', '-L', '前の雛形', '-L', '新しい雛形', ...files], { encoding: 'utf8' });
+  const result = spawnSync('git', ['merge-file', '-p', '-L', 'アプリ', '-L', '前のテンプレート', '-L', '新しいテンプレート', ...files], { encoding: 'utf8' });
   if (result.status === null || result.status < 0) throw new Error(`git merge-file が動かなかった: ${result.stderr}`);
   return { text: result.stdout, conflict: result.status > 0 };
 }
@@ -153,7 +153,7 @@ export interface UpgradeOptions {
 export async function upgrade(options: UpgradeOptions): Promise<UpgradeReport> {
   const app = path.resolve(options.app);
   const manifestFile = path.join(app, 'atemplate', 'manifest.json');
-  if (!existsSync(manifestFile)) throw new Error(`${manifestFile} が無い。create-atemplate で作ったアプリで動かす。`);
+  if (!existsSync(manifestFile)) throw new Error(`${manifestFile} が無い。create-atemplate で生成したアプリで実行する。`);
   const manifest = JSON.parse(readFileSync(manifestFile, 'utf8')) as { atemplateRef: string; files: Record<string, string> };
   const base = await templateAt(manifest.atemplateRef, options.local);
   const theirs = await templateAt(options.to, options.local);
@@ -186,7 +186,7 @@ export function formatUpgrade(report: UpgradeReport): string {
   const conflicts = report.files.filter((each) => each.result === 'conflict');
   const kept = report.packages.filter((each) => each.result === 'kept');
   if (conflicts.length > 0) lines.push('', `ぶつかったファイルが ${conflicts.length} 個ある。<<<<<<< の印を解いてから次へ進む。`);
-  if (kept.length > 0) lines.push('', `package.json で直されていた ${kept.length} 個はアプリの値を残した。新しい雛形の値と比べて決める。`);
+  if (kept.length > 0) lines.push('', `package.json で変更されていた ${kept.length} 個はアプリの値を残した。新しいテンプレートの値と比較して判断する。`);
   lines.push('', '次: pnpm install && pnpm atemplate rules && pnpm atemplate doctor && pnpm check && pnpm atemplate verify');
   return lines.join('\n');
 }
