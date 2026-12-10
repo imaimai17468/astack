@@ -10,4 +10,4 @@ export * from './replay.ts';
 export * from './support.ts';
 export * from './two-users.ts';
 export * from './verifiers.ts';
-export * from './arkor.ts';
+export { arkorDir, checkIntegrity, checkRoutes, expectedRoutes, formatArkor, loadBundle, needlesFrom, routeKinds, scanShells, scanStaticFiles, type ArkorBundle, type ArkorResult, type RouteKind } from './arkor.ts';
