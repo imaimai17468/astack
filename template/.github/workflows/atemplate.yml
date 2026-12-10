@@ -1,0 +1,52 @@
+# atemplate:managed atemplate upgrade が更新する。変更すると atemplate doctor が通知する。
+#
+# atemplate の検証を PR ごとに実行する。完了の報告の前にエージェントが実行するものと同じ内容。
+# 型検査、lint、テスト、fallow、ミューテーション、oracles、ビルド、ブラウザの検証、形式検証。
+name: atemplate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.15.0
+      # 形式検証の TLC に使う。
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      # preinstall が取得する reactive-state と pstack と atemplate の実行部、形式検証の tla2tools.jar。
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/atemplate
+            ~/.cache/atemplate-formal
+          key: atemplate-${{ hashFiles('atemplate/stack.json') }}
+      - run: pnpm install --frozen-lockfile
+      - run: sudo apt-get update
+      - run: node node_modules/playwright-core/cli.js install --with-deps chromium
+      - run: pnpm atemplate doctor
+      - run: pnpm check
+      - run: pnpm build
+      - run: pnpm atemplate verify
+      - run: pnpm atemplate verify formal
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atemplate-evidence
+          path: |
+            .atemplate/evidence
+            .atemplate/run/dev.log
+          if-no-files-found: ignore

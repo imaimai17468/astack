@@ -17,6 +17,7 @@
     "atemplate/rules/domain.md",
     "atemplate/rules/features.md",
     "atemplate/rules/reactive.md",
-    "atemplate/rules/tests.md"
+    "atemplate/rules/tests.md",
+    ".github/workflows/atemplate.yml"
   ]
 }

@@ -19,10 +19,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24.15.0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
       - uses: actions/cache@v4
         with:
           path: ~/.cache/atemplate
           key: vendor-${{ hashFiles('template/atemplate/stack.json') }}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/atemplate-formal
+          key: atemplate-formal-${{ hashFiles('formal/src/tools.ts') }}
       - run: pnpm install --frozen-lockfile
       - name: create-atemplate で作る
         run: node packages/create-atemplate/index.mjs "$APP" --local .
@@ -55,6 +63,19 @@ jobs:
         run: pnpm build
       - working-directory: ${{ env.APP }}
         run: pnpm atemplate verify
+      - working-directory: ${{ env.APP }}
+        run: pnpm atemplate verify formal
+      - name: "壊したバージョンで失敗する（形式検証: 読み取り権限で書き込みを許可する）"
+        working-directory: ${{ env.APP }}
+        run: |
+          cp src/features/todos/todos.authz.ts /tmp/authz.ts
+          perl -pi -e 's/canEdit: canEditProject\(access\) \};/canEdit: canReadProject(access) };/' src/features/todos/todos.authz.ts
+          if cmp -s src/features/todos/todos.authz.ts /tmp/authz.ts; then echo "壊す箇所が見つからない"; exit 1; fi
+          if pnpm atemplate verify formal; then echo "壊したバージョンで通ってしまった"; exit 1; fi
+          cp /tmp/authz.ts src/features/todos/todos.authz.ts
+      - name: 生成したアプリに CI のワークフローがある
+        working-directory: ${{ env.APP }}
+        run: test -f .github/workflows/atemplate.yml
       - if: always()
         uses: actions/upload-artifact@v4
         with:

@@ -5,6 +5,7 @@ import type { ParseArgsOptionsConfig } from 'node:util';
 import { alive, createFixture, instanceDoctor, launch, loadConfig, readLaunch, runId, stop, VERIFIERS } from '@atemplate/verify';
 
 import { doctor, failed, formatReport } from './doctor.ts';
+import { runFormal } from './formal.ts';
 import { quick, type Hook } from './quick.ts';
 import { writeRules } from './rules.ts';
 import { formatUpgrade, upgrade } from './upgrade.ts';
@@ -186,6 +187,7 @@ export const COMMANDS: Record<string, Command> = {
       '',
       '検証:',
       '  doctor      起動中のインスタンスが検証に使えるかを読み取りだけで確認する',
+      '  formal      アプリの権限チェックからモデルを生成し TLC で検査する（Java 11 以上が必要。省略時の全検証には含まない）',
       ...Object.entries(VERIFIERS).map(([name, verifier]) => `  ${name.padEnd(11)} ${verifier.summary}`),
       '',
       '設定はアプリの .atemplate/verify.json。証拠は --out（既定は .atemplate/evidence/<時刻>）に残る。',
@@ -209,6 +211,7 @@ export const COMMANDS: Record<string, Command> = {
         console.log(result.lines.join('\n'));
         return result.ok ? 0 : 1;
       }
+      if (check === 'formal') return runFormal(app);
       const names = check === 'all' ? planAll(app, values) : [check];
       const unknown = names.find((name) => VERIFIERS[name] === undefined);
       if (unknown !== undefined) {

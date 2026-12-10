@@ -58,6 +58,7 @@ atemplate verify <検証> --app <アプリ> [--only <シナリオ id>] [--url <b
 | `refusals` | コンパイラの拒否と古い生成物と回避策が無い | [refusals](features/refusals.md) |
 | `ppr` | ルートごとの静的か動的かが期待どおりで、静的シェルにカナリアが無い | [ppr](features/ppr.md) |
 | `arkor` | `.arkor/` の blob がそろい、配布物に秘密とソースマップが無い | [arkor](features/arkor.md) |
+| `formal` | 権限チェックから生成したモデルを TLC で検査する。起動したインスタンスは不要。`<検証>` を省略した全検証には含まない | [atemplate-formal](../atemplate-formal/SKILL.md) |
 
 `--url` を渡すと launch していないインスタンス（プレビューや本番）を相手にします。
 
