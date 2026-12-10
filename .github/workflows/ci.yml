@@ -1,0 +1,33 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  skills:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.15.0
+      - run: node tools/check-skills.ts
+      - run: node tools/codex-policy.ts --check
+
+  toolkit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: skills/astack-mode/scripts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.15.0
+      - run: npm ci --no-audit --no-fund
+      - run: npm test

@@ -1,0 +1,324 @@
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
+
+import { atLeast, parseVersion, sameMinor } from './semver.ts';
+import { SUPPORT } from './support.ts';
+
+export type Status = 'ok' | 'warn' | 'fail' | 'skip';
+
+export interface Check {
+  readonly id: string;
+  readonly status: Status;
+  readonly message: string;
+  readonly fix?: string;
+}
+
+export interface DocsRef {
+  readonly ref: string;
+  readonly base: string;
+  readonly note?: string;
+}
+
+export interface DoctorReport {
+  readonly app: string;
+  readonly checks: readonly Check[];
+  readonly installed: Readonly<Record<string, string | null>>;
+  readonly docs: { readonly reactiveState: DocsRef | null; readonly upwind: DocsRef | null };
+  readonly pstack: { readonly path: string; readonly version: string | null } | null;
+}
+
+export interface DoctorOptions {
+  readonly app: string;
+  readonly nodeVersion?: string;
+  readonly home?: string;
+}
+
+interface AstackConfig {
+  readonly reactiveStateRef?: string;
+}
+
+function readJson<T>(file: string): T | null {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8')) as T;
+  } catch {
+    return null;
+  }
+}
+
+/** アプリから上へたどって入っているパッケージの版を読む。pnpm のリンクも追う。 */
+export function installedVersion(app: string, name: string): string | null {
+  let dir = path.resolve(app);
+  for (;;) {
+    const manifest = readJson<{ version?: string }>(path.join(dir, 'node_modules', name, 'package.json'));
+    if (manifest?.version !== undefined) return manifest.version;
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+function rawBase(repository: string, ref: string, docsPath: string): string {
+  return `https://raw.githubusercontent.com/${repository}/${ref}/${docsPath}/`;
+}
+
+function reactiveStateDocs(app: string, installed: string | null): { docs: DocsRef | null; check: Check } {
+  const { repository, docsPath } = SUPPORT.reactiveState;
+  if (installed === null) {
+    return {
+      docs: null,
+      check: {
+        id: 'reactive-state',
+        status: 'skip',
+        message: '@arkorlab/reactive-state は入っていない',
+      },
+    };
+  }
+  const config = readJson<AstackConfig>(path.join(app, '.astack', 'config.json'));
+  const ref = config?.reactiveStateRef;
+  if (ref !== undefined && /^[0-9a-f]{7,40}$/.test(ref)) {
+    return {
+      docs: { ref, base: rawBase(repository, ref, docsPath) },
+      check: { id: 'reactive-state', status: 'ok', message: `${installed}（コミット ${ref.slice(0, 12)}）` },
+    };
+  }
+  return {
+    docs: {
+      ref: 'main',
+      base: rawBase(repository, 'main', docsPath),
+      note: '入っているコミットがわからないので main を読む。main は入っている版より新しいことがある。',
+    },
+    check: {
+      id: 'reactive-state',
+      status: 'warn',
+      message: `${installed}。入っているコミットがわからない`,
+      fix: '.astack/config.json に {"reactiveStateRef": "<入れたコミットの sha>"} を書く。npm に出るまで reactive-state には版のタグが無い。',
+    },
+  };
+}
+
+/** Upwind のドキュメントは v0.5.0 のタグから web-site にある。それより前は main を読み、Next release の印を見る。 */
+function upwindDocs(version: string): DocsRef {
+  const { repository, docsPath } = SUPPORT.upwind;
+  if (atLeast(version, '0.5.0')) {
+    return { ref: `v${version}`, base: rawBase(repository, `v${version}`, docsPath) };
+  }
+  return {
+    ref: 'main',
+    base: rawBase(repository, 'main', docsPath),
+    note: `入っている ${version} のタグにはドキュメントが無い。main を読み、Next release の印が付いた節と項目は使わない（resources/release-status.md）。`,
+  };
+}
+
+function checkUpwind(app: string, installed: Record<string, string | null>, next: string | null): { checks: Check[]; docs: DocsRef | null } {
+  const versions = SUPPORT.upwind.packages
+    .map((name) => [name, installedVersion(app, name)] as const)
+    .filter((entry): entry is readonly [string, string] => entry[1] !== null);
+  for (const [name, version] of versions) installed[name] = version;
+  if (versions.length === 0) {
+    return { checks: [{ id: 'upwind', status: 'skip', message: 'Upwind は入っていない' }], docs: null };
+  }
+  const checks: Check[] = [];
+  const distinct = new Set(versions.map(([, version]) => version));
+  if (distinct.size > 1) {
+    checks.push({
+      id: 'upwind',
+      status: 'fail',
+      message: `Upwind のパッケージの版がそろっていない: ${versions.map(([n, v]) => `${n}@${v}`).join(', ')}`,
+      fix: 'upwind と @stayingupwind/* を同じ版にそろえる。',
+    });
+  } else {
+    checks.push({ id: 'upwind', status: 'ok', message: `${[...distinct][0]}` });
+  }
+  const adapter = installedVersion(app, '@stayingupwind/adapter');
+  const rule = SUPPORT.upwind.nextBelowForOldAdapter;
+  if (adapter !== null && next !== null && !atLeast(adapter, rule.adapterBelow) && atLeast(next, rule.nextBelow)) {
+    checks.push({
+      id: 'upwind-next',
+      status: 'fail',
+      message: `@stayingupwind/adapter ${adapter} は Next.js ${next} をビルドできない`,
+      fix: `next を 16.4.5 に固定する。出典: ${SUPPORT.upwind.source}`,
+    });
+  }
+  const primary = versions[0]?.[1] ?? '0.0.0';
+  return { checks, docs: upwindDocs(primary) };
+}
+
+const NEXT_CONFIGS = ['next.config.ts', 'next.config.mts', 'next.config.js', 'next.config.mjs'];
+
+function checkProject(app: string): Check[] {
+  const checks: Check[] = [];
+  const hasApp = existsSync(path.join(app, 'src', 'app')) || existsSync(path.join(app, 'app'));
+  const hasPages = existsSync(path.join(app, 'src', 'pages')) || existsSync(path.join(app, 'pages'));
+  if (!hasApp) {
+    checks.push({ id: 'app-router', status: 'fail', message: 'app ディレクトリが無い', fix: 'reactive-state は App Router だけで動く。' });
+  } else if (hasPages) {
+    checks.push({ id: 'app-router', status: 'fail', message: 'pages ディレクトリがある', fix: 'reactive-state は Pages Router に対応していない。移すか止める。' });
+  } else {
+    checks.push({ id: 'app-router', status: 'ok', message: 'App Router' });
+  }
+  for (const name of NEXT_CONFIGS) {
+    const file = path.join(app, name);
+    if (!existsSync(file)) continue;
+    const text = readFileSync(file, 'utf8');
+    if (/pageExtensions\s*:/.test(text)) {
+      checks.push({ id: 'page-extensions', status: 'fail', message: `${name} が pageExtensions を変えている`, fix: 'reactive-state は Next.js の既定の pageExtensions だけを受け付ける。' });
+    }
+    if (/cacheComponents\s*:\s*false/.test(text)) {
+      checks.push({ id: 'cache-components', status: 'fail', message: `${name} が cacheComponents を false にしている`, fix: 'reactive-state は Cache Components を要る。' });
+    }
+  }
+  const manifest = readJson<{ scripts?: Record<string, string> }>(path.join(app, 'package.json'));
+  const webpack = Object.entries(manifest?.scripts ?? {}).filter(([, command]) => /--webpack\b/.test(command));
+  if (webpack.length > 0) {
+    checks.push({ id: 'turbopack', status: 'fail', message: `webpack で動かすスクリプトがある: ${webpack.map(([n]) => n).join(', ')}`, fix: 'reactive-state は Turbopack だけで動く。' });
+  }
+  return checks;
+}
+
+const PSTACK_ROOTS = (home: string, app: string): string[] => [
+  path.join(home, '.claude', 'plugins'),
+  path.join(home, '.cursor', 'plugins'),
+  path.join(home, '.claude', 'skills'),
+  path.join(home, '.agents', 'skills'),
+  path.join(home, '.codex', 'skills'),
+  path.join(home, '.pi', 'agent', 'skills'),
+  path.join(app, '.claude', 'skills'),
+  path.join(app, '.agents', 'skills'),
+  path.join(app, '.cursor', 'skills'),
+];
+
+/** poteto-mode/SKILL.md を探す。浅い順に見て最初のものを返す。 */
+export function findPstack(home: string, app: string): { path: string; version: string | null } | null {
+  const maxDepth = 7;
+  for (const root of PSTACK_ROOTS(home, app)) {
+    const queue: Array<[string, number]> = [[root, 0]];
+    while (queue.length > 0) {
+      const [dir, depth] = queue.shift() as [string, number];
+      let entries: string[];
+      try {
+        entries = readdirSync(dir);
+      } catch {
+        continue;
+      }
+      if (path.basename(dir) === 'poteto-mode' && entries.includes('SKILL.md')) {
+        return { path: path.join(dir, 'SKILL.md'), version: pstackVersion(dir) };
+      }
+      if (depth >= maxDepth) continue;
+      for (const entry of entries) {
+        if (entry === 'node_modules' || entry.startsWith('.git')) continue;
+        const child = path.join(dir, entry);
+        try {
+          if (statSync(child).isDirectory()) queue.push([child, depth + 1]);
+        } catch {
+          // 壊れたリンクは飛ばす。
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function pstackVersion(skillDir: string): string | null {
+  let dir = skillDir;
+  for (let i = 0; i < 4; i += 1) {
+    for (const manifest of ['plugin.json', '.cursor-plugin/plugin.json', '.claude-plugin/plugin.json']) {
+      const json = readJson<{ name?: string; version?: string }>(path.join(dir, manifest));
+      if (json?.name === 'pstack' && json.version !== undefined) return json.version;
+    }
+    dir = path.dirname(dir);
+  }
+  return null;
+}
+
+export function doctor(options: DoctorOptions): DoctorReport {
+  const app = path.resolve(options.app);
+  const home = options.home ?? homedir();
+  const nodeVersion = options.nodeVersion ?? process.versions.node;
+  const checks: Check[] = [];
+  const installed: Record<string, string | null> = {};
+
+  checks.push(
+    atLeast(nodeVersion, SUPPORT.node.minimum)
+      ? { id: 'node', status: 'ok', message: nodeVersion }
+      : { id: 'node', status: 'fail', message: `Node.js ${nodeVersion}`, fix: `Node.js ${SUPPORT.node.minimum} 以上にする。` },
+  );
+
+  if (readJson(path.join(app, 'package.json')) === null) {
+    checks.push({ id: 'package', status: 'fail', message: `${app} に package.json が無い`, fix: 'アプリのルートで動かすか --app で場所を渡す。' });
+    return { app, checks, installed, docs: { reactiveState: null, upwind: null }, pstack: findPstack(home, app) };
+  }
+
+  const next = installedVersion(app, 'next');
+  installed.next = next;
+  if (next === null) {
+    checks.push({ id: 'next', status: 'fail', message: 'next が入っていない', fix: '依存を入れてから動かす。' });
+  } else if (parseVersion(next)?.major !== SUPPORT.next.major) {
+    checks.push({ id: 'next', status: 'fail', message: `Next.js ${next}`, fix: `reactive-state は Next.js ${SUPPORT.next.major} を要る。出典: ${SUPPORT.next.source}` });
+  } else if (next !== SUPPORT.next.tested) {
+    checks.push({ id: 'next', status: 'warn', message: `Next.js ${next}。確かめたのは ${SUPPORT.next.tested}` });
+  } else {
+    checks.push({ id: 'next', status: 'ok', message: next });
+  }
+
+  const react = installedVersion(app, 'react');
+  installed.react = react;
+  if (react === null || !sameMinor(react, SUPPORT.react.minor)) {
+    checks.push({ id: 'react', status: 'fail', message: `React ${react ?? '無し'}`, fix: `React 19.3 にする。出典: ${SUPPORT.react.source}` });
+  } else {
+    checks.push({ id: 'react', status: 'ok', message: react });
+  }
+
+  const reactive = installedVersion(app, SUPPORT.reactiveState.packageName);
+  installed[SUPPORT.reactiveState.packageName] = reactive;
+  const reactiveDocs = reactiveStateDocs(app, reactive);
+  checks.push(reactiveDocs.check);
+
+  const upwind = checkUpwind(app, installed, next);
+  checks.push(...upwind.checks);
+
+  checks.push(...checkProject(app));
+
+  const pstack = findPstack(home, app);
+  if (pstack === null) {
+    checks.push({
+      id: 'pstack',
+      status: 'fail',
+      message: 'pstack が見つからない',
+      fix: `入れる。Claude Code: ${SUPPORT.pstack.install.claudeCode} / Cursor: ${SUPPORT.pstack.install.cursor} / ほか: ${SUPPORT.pstack.install.other}`,
+    });
+  } else if (pstack.version !== null && pstack.version !== SUPPORT.pstack.tested) {
+    checks.push({ id: 'pstack', status: 'warn', message: `pstack ${pstack.version}。確かめたのは ${SUPPORT.pstack.tested}（${pstack.path}）` });
+  } else {
+    checks.push({ id: 'pstack', status: 'ok', message: `${pstack.version ?? '版不明'}（${pstack.path}）` });
+  }
+
+  return { app, checks, installed, docs: { reactiveState: reactiveDocs.docs, upwind: upwind.docs }, pstack };
+}
+
+const MARK: Record<Status, string> = { ok: 'ok  ', warn: 'warn', fail: 'FAIL', skip: 'skip' };
+
+export function formatReport(report: DoctorReport): string {
+  const lines = [`astack doctor: ${report.app}`];
+  for (const check of report.checks) {
+    lines.push(`  ${MARK[check.status]} ${check.id}: ${check.message}`);
+    if (check.fix !== undefined && check.status !== 'ok') lines.push(`       直し方: ${check.fix}`);
+  }
+  const { reactiveState, upwind } = report.docs;
+  lines.push('読むドキュメント:');
+  if (reactiveState !== null) {
+    lines.push(`  reactive-state: ${reactiveState.base}README.md`);
+    if (reactiveState.note !== undefined) lines.push(`    ${reactiveState.note}`);
+  }
+  if (upwind !== null) {
+    lines.push(`  Upwind: ${upwind.base}index.md`);
+    if (upwind.note !== undefined) lines.push(`    ${upwind.note}`);
+  }
+  const failed = report.checks.filter((check) => check.status === 'fail').length;
+  lines.push(failed === 0 ? '結果: 進めてよい' : `結果: 止める（${failed} 件）`);
+  return lines.join('\n');
+}
+
+export function failed(report: DoctorReport): boolean {
+  return report.checks.some((check) => check.status === 'fail');
+}
