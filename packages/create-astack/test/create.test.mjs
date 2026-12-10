@@ -45,3 +45,10 @@ test('中身のハッシュはファイルの並びと中身で決まる', () =>
   writeFileSync(path.join(dir, 'src', 'a.ts'), 'b');
   assert.notEqual(contentHash(dir), first);
 });
+
+test('雛形の形式検証の期待は formal/ のものと同じ', () => {
+  assert.equal(
+    readFileSync(path.join(REPO, 'template', '.astack', 'formal.expect.json'), 'utf8'),
+    readFileSync(path.join(REPO, 'formal', 'app', 'astack-template.expect.json'), 'utf8'),
+  );
+});

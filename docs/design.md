@@ -169,3 +169,18 @@ pstack の create-formal-verification-skill / maintain-formal-verification-skill
 ## 変わらないもの（2026-12-10 の改訂で）
 
 /astack-mode、9 つのプレイブック、原則（principle-* の 1 つずつのスキル）、worker.md、検証器の中身、形式検証の対象とアプリ用モデルの生成器、毎晩の上流追従 CI、evals での 3 者比較。
+
+## 実装で決めたこと（2026-12-11）
+
+作りながら試して決めたことです。どれも理由を試した結果から書いています。
+
+- **reactive-state の入れ方**: GitHub のコミット指定では入りません。モノレポの package.json が `catalog:` を使い、pnpm が外から解決できないためです。さらに Node は node_modules の下の .ts を動かしません。そこで `astack/stack.json` に固定したコミットと中身のハッシュを書き、`preinstall` が `astack/vendor/` に取ってきて `link:` でつなぎます。vendor はアプリの git に入れません。astack の実行部（cli、verify、oxlint-plugin）も同じ形で入ります。
+- **Upwind とのつなぎ方**: `next.config.ts` の `adapterPath` に reactive-state のアダプタを書き、`REACTIVE_STATE_PLATFORM_ADAPTER` に Upwind のアダプタを渡します。ビルドは reactive-state、Upwind の順に通り、`.arkor/` が書かれます。dev は authority が要るので `upwind dev` でなく `reactive dev` です。
+- **1 ページの root は 1 つ**: root ごとにイベントの流れを 1 本開くので、root が 3 つのページを同じ人が 2 タブで開くと HTTP/1.1 の接続の上限（6）に当たり、更新が届きませんでした。2 人 × 2 タブの検証で見つけ、`astack/one-root-per-page` で止めます。
+- **React Compiler**: `.reactive.tsx` から外しません。生成されたクライアントのコンポーネントにかかっても、2 人 × 2 タブの検証は通りました。
+- **lint の設定**: reactive-state のコンパイラがコンポーネントに `export default function` を要るので `func-style` を切りました。`useReactiveState` は async のコンポーネントで呼ぶので、`.reactive.tsx` だけ `react-hooks/rules-of-hooks` を切りました。
+- **Vite+**: lint・整形・テスト・タスクに使います。アプリの dev と build は Turbopack のままです。
+- **@tanstack/oracles**: `oracle-gaps` は穴があっても終了コード 0 なので、ログの「0 gaps」を確かめます。
+- **Codex**: 場所ごとの読み分けが無いので、`src/` に AGENTS.md を置かず、ルートの AGENTS.md に触った場所ごとに読むファイルを並べます。
+- **本番のデプロイとロールバック**: 取り消しにくいのでオペレーターが行います。astack は各段で `--url` を付けて同じ検証を回す手順を持ちます。
+- **形式検証の見つけたもの**: アプリ自身のデータベースの行への更新が二重に反映されうること、Drizzle で書き込みの途中に外されたメンバーがまだ書けうること。どちらもモデル上の反例で、`formal/` に finding として残しています。動くコードでの再現はまだです。

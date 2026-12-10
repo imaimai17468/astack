@@ -70,10 +70,9 @@ node formal/run.ts --list                     # 一覧と期待
 node formal/run.ts --app <アプリの src> --expect <アプリの expect.json>
 ```
 
-create-astack で作ったアプリでは期待をアプリの `.astack/formal.expect.json` に置きます。`.astack/verify.json` の隣です。最初は雛形の期待を写します。表やメンバーの持ち方を変えたらそれに合わせます。astack の checkout の場所を `<astack>` と書きます。アプリのルートで動かします。
+create-astack で作ったアプリでは期待をアプリの `.astack/formal.expect.json` に置きます。`.astack/verify.json` の隣です。create-astack は雛形の期待を書き出します。表やメンバーの持ち方を変えたらそれに合わせます。astack の checkout の場所を `<astack>` と書きます。アプリのルートで動かします。
 
 ```sh
-cp <astack>/formal/app/astack-template.expect.json .astack/formal.expect.json   # 最初の 1 回
 node <astack>/formal/run.ts --app src --expect .astack/formal.expect.json
 ```
 
