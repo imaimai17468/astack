@@ -4,6 +4,11 @@
     "astack/stack.json",
     "next.config.ts",
     "tsconfig.json",
-    "postcss.config.mjs"
+    "postcss.config.mjs",
+    "oxlint.config.ts",
+    "vite.config.ts",
+    ".fallowrc.json",
+    "mootant.config.ts",
+    "vitest.oracle.config.ts"
   ]
 }

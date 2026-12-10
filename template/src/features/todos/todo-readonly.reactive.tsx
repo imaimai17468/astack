@@ -1,10 +1,16 @@
-import { requireUser } from '@arkorlab/reactive-state/server';
-import { useReactiveState } from 'framework/react';
+import { requireUser } from "@arkorlab/reactive-state/server";
+import { useReactiveState } from "framework/react";
 
-import { db } from '@/data/db';
-import { assertCanReadTodo } from '@/features/todos/todos.authz';
+import { db } from "@/data/db";
+import { assertCanReadTodo } from "@/features/todos/todos.authz";
 
-export default async function TodoReadonly({ projectId, id }: { projectId: string; id: string }) {
+export default async function TodoReadonly({
+  projectId,
+  id,
+}: {
+  projectId: string;
+  id: string;
+}) {
   const user = await requireUser();
   await assertCanReadTodo(user, projectId, id);
 
@@ -14,7 +20,7 @@ export default async function TodoReadonly({ projectId, id }: { projectId: strin
 
   return (
     <div role="note" aria-label={`${id} の内容`}>
-      {done ? '済' : '未'} {title}
+      {done ? "済" : "未"} {title}
     </div>
   );
 }

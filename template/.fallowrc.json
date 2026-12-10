@@ -1,0 +1,63 @@
+{
+  "$schema": "./node_modules/fallow/schema.json",
+  "ignorePatterns": [".next/**", ".reactive/**", "astack/**"],
+  "rules": {
+    "boundary-violation": "error",
+    "circular-dependencies": "error"
+  },
+  "boundaries": {
+    "zones": [
+      {
+        "name": "app",
+        "patterns": ["src/app/**"]
+      },
+      {
+        "name": "features",
+        "patterns": ["src/features/**"],
+        "autoDiscover": ["src/features"]
+      },
+      {
+        "name": "domain",
+        "patterns": ["src/domain/**"]
+      },
+      {
+        "name": "data",
+        "patterns": ["src/data/**"]
+      },
+      {
+        "name": "shared",
+        "patterns": ["src/shared/**"]
+      }
+    ],
+    "rules": [
+      {
+        "from": "app",
+        "allow": ["features", "domain", "data", "shared"]
+      },
+      {
+        "from": "features",
+        "allow": ["domain", "data", "shared"]
+      },
+      {
+        "from": "domain",
+        "allow": []
+      },
+      {
+        "from": "data",
+        "allow": ["domain"]
+      },
+      {
+        "from": "shared",
+        "allow": []
+      }
+    ]
+  },
+  "entry": ["mootant.config.ts", "vitest.oracle.config.ts"],
+  "ignoreDependencies": [
+    "@astack/cli",
+    "@astack/verify",
+    "@astack/oxlint-plugin",
+    "playwright-core",
+    "esbuild"
+  ]
+}

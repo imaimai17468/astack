@@ -4,7 +4,8 @@
     "ref": "__ASTACK_REF__",
     "packages": [
       "cli",
-      "verify"
+      "verify",
+      "oxlint-plugin"
     ]
   },
   "reactiveState": {

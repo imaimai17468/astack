@@ -44,3 +44,4 @@ next-env.d.ts
 # astack: 検証の証拠と立てたプロセスの記録
 /.astack/evidence/
 /.astack/run/
+/.astack/oracles.log
