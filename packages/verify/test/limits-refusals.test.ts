@@ -50,7 +50,7 @@ test('知らない拒否は見出しを返さない', () => {
   assert.equal(headingFor('something new'), null);
 });
 
-test('送り直しは operationId を新しくする', () => {
+test('再送は operationId を新しくする', () => {
   const body = '[{"binding":"x","operationId":"f1adf4427582ed1610c5f1d96796d86c","value":"v"}]';
   const fresh = freshOperation(body);
   assert.notEqual(fresh, body);

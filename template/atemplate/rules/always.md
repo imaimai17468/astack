@@ -1,9 +1,9 @@
 ---
 name: always
-description: いつも読む数行。規則の入口と完了の前に回すもの。
+description: 常に読む数行。ルールの起点と完了前に実行するもの。
 ---
-- このアプリは reactive-state と Upwind で作っています。規則は reactive-state の公式の規則が最優先です。次に atemplate、次に pstack の一般規則です。
-- 公式の規則とドキュメントは `pnpm atemplate doctor` が出す URL から読みます。記憶で書きません。
-- 完了と言う前に `pnpm check` と `pnpm atemplate verify` を通します。結果の行と証拠の場所を返事に貼ります。
-- 機械で止められる規則はコンパイラと lint と検証が止めます。止まったら回避せずに直します。
-- 管理ファイル（`atemplate/managed.json` に並んだもの）は直しません。直すなら理由をオペレーターに伝えます。
+- このアプリケーションは reactive-state と Upwind で開発しています。ルールの優先順位は reactive-state の公式ルール、atemplate、pstack の一般ルールの順です。
+- 公式のルールとドキュメントは `pnpm atemplate doctor` が出力する URL から参照します。記憶に頼って書きません。
+- 完了を報告する前に `pnpm check` と `pnpm atemplate verify` を通します。結果の行と証跡の配置先を報告に記載します。
+- 機械で検出できるルールはコンパイラと lint と検証が検出します。検出されたら回避せずに修正します。
+- 管理ファイル（`atemplate/managed.json` に記載のもの）は編集しません。編集が必要なら理由をオペレーターに伝えます。

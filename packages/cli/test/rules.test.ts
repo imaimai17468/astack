@@ -24,7 +24,7 @@ test('AGENTS.md の atemplate の段だけを差し替え、ほかの段は残�
   assert.match(second, /Next/);
 });
 
-test('各ハーネスの場所に書き出し、R: を版の URL にし、元が消えたら消す', () => {
+test('各ハーネスの配置先に出力し、R: をバージョンの URL にし、原本が削除されたら削除する', () => {
   const app = mkdtempSync(path.join(tmpdir(), 'atemplate-rules-'));
   mkdirSync(path.join(app, 'atemplate', 'rules'), { recursive: true });
   writeFileSync(path.join(app, 'atemplate', 'rules', 'always.md'), '---\nname: always\ndescription: いつも\n---\n- 先に `R:ai/agents.md` を読む。\n');

@@ -93,7 +93,7 @@ export function writeStep(value: unknown, where: string): WriteStep {
   if (!ACTIONS.includes(action as Action)) throw new ConfigError(`${where}.action は ${ACTIONS.join(' / ')} のどれか`);
   const step: WriteStep = { ...base, action: action as Action };
   if (json.value !== undefined) return { ...step, value: str(json.value, `${where}.value`) };
-  if (action === 'fill' || action === 'select') throw new ConfigError(`${where}.value が要る`);
+  if (action === 'fill' || action === 'select') throw new ConfigError(`${where}.value が必要`);
   return step;
 }
 
@@ -107,7 +107,7 @@ function user(value: unknown, where: string, base: string): UserAuth {
 export function parseConfig(json: unknown, file: string): VerifyConfig {
   if (!isObject(json)) throw new ConfigError(`${file} はオブジェクトにする`);
   const base = path.dirname(path.dirname(file));
-  if (!isObject(json.users)) throw new ConfigError('users が要る');
+  if (!isObject(json.users)) throw new ConfigError('users が必要');
   const users: Record<string, UserAuth> = {};
   for (const [name, value] of Object.entries(json.users)) users[name] = user(value, `users.${name}`, base);
   const known = (names: readonly string[], where: string): readonly string[] => {
@@ -151,7 +151,7 @@ export function parseConfig(json: unknown, file: string): VerifyConfig {
     if (missing.length > 0) throw new ConfigError(`${where}.expect に ${missing.join(', ')} が無い。全員の期待を先に書く`);
     const write = item.write === undefined ? null : writeStep(item.write, `${where}.write`);
     if (write !== null && !Object.values(expect).includes('write')) {
-      throw new ConfigError(`${where} は write があるのに書ける人がいない。書き込みを確かめる人が要る`);
+      throw new ConfigError(`${where} は write があるのに書き込めるユーザーがいない。書き込みを検証するユーザーが必要`);
     }
     return {
       id: str(item.id, `${where}.id`),

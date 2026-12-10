@@ -81,7 +81,7 @@ export default async function ProjectNote({ projectId }: { projectId: string }) 
 }
 `;
 
-test('setter-write-check: 読む権限しか確かめない setter を落とす', () => {
+test('setter-write-check: 読み取り権限しか確認しない setter を検出する', () => {
   assert.equal(lint('setter-write-check', { 'src/features/settings/note.reactive.tsx': EDITOR('await assertOwnsProject(user, projectId);') }).length, 0);
   const found = lint('setter-write-check', { 'src/features/settings/note.reactive.tsx': EDITOR('await requireProjectAccess(user, projectId);') });
   assert.equal(found.length, 1);

@@ -31,7 +31,7 @@ export function evidenceDir(values: Values, app: string): string {
 
 export function baseUrl(values: Values, app: string): string {
   const url = text(values, 'url', readLaunch(app)?.url ?? '');
-  if (url === '') throw new Error('URL がわからない。atemplate launch で立てるか --url で渡す。');
+  if (url === '') throw new Error('URL が不明。atemplate launch で起動するか --url で指定する。');
   return url;
 }
 
@@ -57,13 +57,13 @@ export function planAll(app: string, values: Values): string[] {
 
 export const COMMANDS: Record<string, Command> = {
   doctor: {
-    summary: '版と構成を確かめ、読むドキュメントの URL を出す',
+    summary: 'バージョンと構成を確認し、参照するドキュメントの URL を出力する',
     help: [
       '使い方: atemplate doctor [--app <dir>] [--json]',
       '',
-      'Next.js・React・Node・reactive-state・Upwind・pstack の版と構成を確かめる。',
+      'Next.js・React・Node・reactive-state・Upwind・pstack のバージョンと構成を確認する。',
       '対応していなければ終了コード 1 で止まる。',
-      '入っている版に合うドキュメントの raw URL も出す。',
+      'インストール済みのバージョンに対応するドキュメントの raw URL も出力する。',
     ].join('\n'),
     options: { app: { type: 'string' }, json: { type: 'boolean' } },
     run(values) {
@@ -73,7 +73,7 @@ export const COMMANDS: Record<string, Command> = {
     },
   },
   rules: {
-    summary: 'atemplate/rules の元を Claude Code・Cursor・Codex の場所に書き出す',
+    summary: 'atemplate/rules の原本を Claude Code・Cursor・Codex の配置先に出力する',
     help: [
       '使い方: atemplate rules [--app <dir>] [--check]',
       '',
@@ -86,19 +86,19 @@ export const COMMANDS: Record<string, Command> = {
       const docsBase = doctor({ app }).docs.reactiveState?.base ?? 'https://raw.githubusercontent.com/arkorlab/reactive-state/main/docs/';
       const check = values.check === true;
       const changed = writeRules(app, docsBase, check);
-      if (changed.length === 0) console.log('ルールの書き出しは最新');
+      if (changed.length === 0) console.log('ルールの出力は最新');
       else console.log(`${check ? '古い' : '書いた'}: ${changed.join(', ')}`);
       return check && changed.length > 0 ? 1 : 0;
     },
   },
   upgrade: {
-    summary: '対応表に沿って版を上げ、管理ファイルを 3-way マージで更新する',
+    summary: '対応表に沿ってバージョンを上げ、管理ファイルを 3-way マージで更新する',
     help: [
       '使い方: atemplate upgrade [--app <dir>] [--to <atemplate の ref>] [--local <atemplate のリポジトリ>]',
       '',
-      'アプリを作ったときの雛形（atemplate/manifest.json の atemplateRef）と上げる先の雛形とアプリの今のファイルを比べる。',
-      '直していない管理ファイルは新しい雛形にする。直したものは git merge-file で混ぜ、ぶつかったら印を残して終了コード 1。',
-      'package.json は雛形が持つ依存とスクリプトだけをキーごとに更新する。src/ には触らない。',
+      'アプリ生成時のテンプレート（atemplate/manifest.json の atemplateRef）、更新先のテンプレート、アプリの現在のファイルを比較する。',
+      '変更されていない管理ファイルは新しいテンプレートに置き換える。変更されたものは git merge-file でマージし、競合したらマーカーを残して終了コード 1。',
+      'package.json はテンプレートが持つ依存とスクリプトだけをキーごとに更新する。src/ は変更しない。',
     ].join('\n'),
     options: { app: { type: 'string' }, to: { type: 'string' }, local: { type: 'string' } },
     async run(values) {
@@ -110,11 +110,11 @@ export const COMMANDS: Record<string, Command> = {
     },
   },
   quick: {
-    summary: '完了の前に、変えたファイルに関わる速い検査だけを回す（フック用）',
+    summary: '完了の前に、変更したファイルに関係する高速な検査だけを実行する（フック用）',
     help: [
       '使い方: atemplate quick [--app <dir>] [--hook claude|cursor]',
       '',
-      '型検査、変えたファイルの lint、関わるテスト、コンパイラの --check、ルールの書き出しの古さを見る。',
+      '型検査、変更したファイルの lint、関係するテスト、コンパイラの --check、ルールの出力が最新かを確認する。',
       '--hook claude は通らなければ終了コード 2 で stderr に出す（Claude Code の Stop フック）。',
       '--hook cursor は通らなければ followup_message を出す（Cursor の stop フック）。',
     ].join('\n'),
@@ -148,13 +148,13 @@ export const COMMANDS: Record<string, Command> = {
     },
   },
   launch: {
-    summary: 'reactive dev を検証用に立てて使える状態まで待つ',
+    summary: 'reactive dev を検証用に起動し、利用可能になるまで待機する',
     help: [
       '使い方: atemplate launch [--app <dir>] [--port 3100] [--fresh]',
       '',
       '使える状態は GET / が 200 を返し authority が動き出したときとする。',
-      '--fresh は .data/authority を消して seed からやり直す。',
-      '同じアプリで 2 つは立てない。止めるのは atemplate cleanup。',
+      '--fresh は .data/authority を削除して seed から再作成する。',
+      '同じアプリで 2 つ以上は起動しない。停止は atemplate cleanup で行う。',
     ].join('\n'),
     options: { app: { type: 'string' }, port: { type: 'string' }, fresh: { type: 'boolean' } },
     async run(values) {
@@ -168,24 +168,24 @@ export const COMMANDS: Record<string, Command> = {
     },
   },
   cleanup: {
-    summary: 'atemplate launch が立てたプロセスを止める。証拠は消さない',
-    help: '使い方: atemplate cleanup [--app <dir>]\n\nlaunch.json の pid のグループだけを止める。名前では止めない。',
+    summary: 'atemplate launch が起動したプロセスを停止する。検証の記録は削除しない',
+    help: '使い方: atemplate cleanup [--app <dir>]\n\nlaunch.json の pid のプロセスグループだけを停止する。プロセス名では停止しない。',
     options: { app: { type: 'string' } },
     run(values) {
       const app = text(values, 'app', process.cwd());
-      console.log(stop(app) ? '止めた' : '立てたものは無い');
+      console.log(stop(app) ? '停止した' : '起動中のプロセスは無い');
       return 0;
     },
   },
   verify: {
-    summary: '検証を動かす（doctor / two-users ほか）',
+    summary: '検証を実行する（doctor / two-users ほか）',
     help: [
       '使い方: atemplate verify [<check>] [--app <dir>] [--url <base>] [--out <dir>] [--only <id>] [--base <ref>]',
       '',
-      '<check> を省くと設定にある検証を全部回す。立てたインスタンスが無ければ立てて最後に止める。',
+      '<check> を省略すると設定にある検証をすべて実行する。起動中のインスタンスが無ければ起動し、最後に停止する。',
       '',
       '検証:',
-      '  doctor      立てたインスタンスが検証に使えるかを読むだけで調べる',
+      '  doctor      起動中のインスタンスが検証に使えるかを読み取りだけで確認する',
       ...Object.entries(VERIFIERS).map(([name, verifier]) => `  ${name.padEnd(11)} ${verifier.summary}`),
       '',
       '設定はアプリの .atemplate/verify.json。証拠は --out（既定は .atemplate/evidence/<時刻>）に残る。',
@@ -222,7 +222,7 @@ export const COMMANDS: Record<string, Command> = {
       const running = readLaunch(app);
       const launchedHere = needsBrowser && typeof values.url !== 'string' && (running === null || !alive(running.pid));
       if (launchedHere) {
-        log('検証用に reactive dev を立てる');
+        log('検証用に reactive dev を起動する');
         await launch({ app, port: Number(text(values, 'port', '3100')), fresh: true });
       }
       const options = check === 'all' && typeof values.base !== 'string' && isGitRepo(app) ? { ...values, base: 'HEAD' } : values;

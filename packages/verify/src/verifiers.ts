@@ -33,7 +33,7 @@ export interface Verifier {
 
 export const VERIFIERS: Record<string, Verifier> = {
   'two-users': {
-    summary: '2 人 × 2 タブで許された人にだけ更新が届くかを確かめる',
+    summary: '2 ユーザー × 2 タブで、許可されたユーザーにだけ更新が届くかを検証する',
     async run(context) {
       const results = await runTwoUsers(context.config(), context.url(), context.out, context.only);
       if (results.length === 0) return { ok: false, text: 'twoUsers のシナリオが無い', data: results };
@@ -41,7 +41,7 @@ export const VERIFIERS: Record<string, Verifier> = {
     },
   },
   matrix: {
-    summary: '権限マトリクスの全組み合わせを画面と送り直しで試す',
+    summary: '権限マトリクスの全組み合わせを画面操作と再送で検証する',
     async run(context) {
       const results = await runMatrix(context.config(), context.url(), context.out, context.only);
       if (results.length === 0) return { ok: false, text: 'matrix が無い', data: results };
@@ -60,13 +60,13 @@ export const VERIFIERS: Record<string, Verifier> = {
       const result = scanStatic(staticDir, built ?? context.app, rules, context.app);
       evidence(path.join(context.out, 'bundle')).json('result.json', result);
       if (result.scanned.maps === 0 && typeof dir !== 'string') {
-        return { ok: false, text: `${formatBundle(result)}\n  ソースマップが無い。どのモジュールが入ったかを確かめられない。`, data: result };
+        return { ok: false, text: `${formatBundle(result)}\n  ソースマップが無い。どのモジュールが含まれたかを確認できない。`, data: result };
       }
       return { ok: result.ok, text: formatBundle(result), data: result };
     },
   },
   limits: {
-    summary: '上限ちょうどは通り 1 つ超えは決められたエラーコードで断られるかを確かめる',
+    summary: '上限ちょうどは成功し、1 つ超えると所定のエラーコードで拒否されるかを検証する',
     async run(context) {
       const results = await runLimits(context.config(), context.app, context.url(), context.out, context.only);
       if (results.length === 0) return { ok: false, text: 'limits が無い', data: results };
@@ -83,7 +83,7 @@ export const VERIFIERS: Record<string, Verifier> = {
     },
   },
   ppr: {
-    summary: 'ルートごとの静的な殻か動的かの期待をビルド結果と比べ、静的な殻のカナリアを調べる',
+    summary: 'ルートごとの静的シェルか動的かの期待をビルド結果と比較し、静的シェル内のカナリアを検査する',
     async run(context) {
       const config = context.config();
       const log = (line: string): void => console.error(`[atemplate] ${line}`);

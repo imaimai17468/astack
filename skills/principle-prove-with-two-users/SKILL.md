@@ -1,6 +1,6 @@
 ---
 name: principle-prove-with-two-users
-description: reactive-state のアプリで動いたと言う前に使う。1 人と 1 タブで動いても動いたとは言わない。2 人 × 2 タブで、許された人の全タブに届き、許されない人には届かないことを見せる。
+description: reactive-state のアプリで動いたと言う前に使う。1 人と 1 タブで動いても動いたとは言わない。2 人 × 2 タブで、許された人の全タブに届き、許されない人には届かないことを示す。
 disable-model-invocation: true
 ---
 

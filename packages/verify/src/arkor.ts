@@ -111,7 +111,7 @@ export function scanShells(bundle: ArkorBundle, dir: string, needles: Needles): 
     if (entry.body === undefined) continue;
     const file = blobPath(dir, entry.body);
     if (!existsSync(file)) continue;
-    findings.push(...scanText(readFileSync(file, 'utf8'), `殻 ${entry.route}（${entry.body.sha256.slice(0, 12)}）`, needles));
+    findings.push(...scanText(readFileSync(file, 'utf8'), `静的シェル ${entry.route}（${entry.body.sha256.slice(0, 12)}）`, needles));
   }
   return findings;
 }
@@ -129,7 +129,7 @@ export function checkIntegrity(bundle: ArkorBundle, dir: string): Finding[] {
       continue;
     }
     const hash = createHash('sha256').update(readFileSync(file)).digest('hex');
-    if (hash !== blob.sha256) findings.push({ kind: 'hash', what: `${blob.sha256.slice(0, 12)} の中身が ${hash.slice(0, 12)}`, where });
+    if (hash !== blob.sha256) findings.push({ kind: 'hash', what: `${blob.sha256.slice(0, 12)} の内容のハッシュが ${hash.slice(0, 12)}`, where });
   }
   for (const file of bundle.staticFiles) {
     if (file.pathname.endsWith('.map')) findings.push({ kind: 'source-map', what: 'ソースマップを配っている。ソースがそのまま読める', where: file.pathname });

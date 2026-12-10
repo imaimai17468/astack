@@ -106,7 +106,7 @@ export function rewriteCatalog(manifest, catalogs) {
 async function prepareReactiveState(spec) {
   const cached = path.join(CACHE, 'vendor', 'reactive-state', spec.ref);
   if (existsSync(path.join(cached, 'package.json'))) return cached;
-  log(`reactive-state ${spec.ref.slice(0, 12)} を取ってくる`);
+  log(`reactive-state ${spec.ref.slice(0, 12)} を取得する`);
   const source = await download(spec.repo, spec.ref);
   const work = mkdtempSync(path.join(tmpdir(), 'atemplate-reactive-state-'));
   const pkg = path.join(source, spec.path ?? 'packages/reactive-state');
@@ -125,7 +125,7 @@ async function prepareReactiveState(spec) {
 async function preparePstack(spec) {
   const cached = path.join(CACHE, 'vendor', 'pstack', spec.ref);
   if (existsSync(path.join(cached, 'skills'))) return cached;
-  log(`pstack ${spec.ref.slice(0, 12)} を取ってくる`);
+  log(`pstack ${spec.ref.slice(0, 12)} を取得する`);
   const source = await download(spec.repo, spec.ref);
   const work = mkdtempSync(path.join(tmpdir(), 'atemplate-pstack-'));
   cpSync(path.join(source, 'skills'), path.join(work, 'skills'), { recursive: true });
@@ -186,7 +186,7 @@ function checkHash(name, spec, dir) {
   const hash = contentHash(dir);
   if (spec.contentHash !== undefined && spec.contentHash !== hash) {
     throw new Error(
-      `${name} ${spec.ref} の中身が atemplate/stack.json の contentHash と違う。\n  期待 ${spec.contentHash}\n  実際 ${hash}\n取り直すには ${dir} を消す。`,
+      `${name} ${spec.ref} の内容が atemplate/stack.json の contentHash と一致しない。\n  期待 ${spec.contentHash}\n  実際 ${hash}\n再取得するには ${dir} を削除する。`,
     );
   }
   return hash;
@@ -197,7 +197,7 @@ async function prepareAtemplate(spec) {
   if (local !== undefined && local !== '') return path.resolve(local);
   const cached = path.join(CACHE, 'vendor', 'atemplate', spec.ref);
   if (existsSync(path.join(cached, 'packages'))) return cached;
-  log(`atemplate ${spec.ref.slice(0, 12)} を取ってくる`);
+  log(`atemplate ${spec.ref.slice(0, 12)} を取得する`);
   const source = await download(spec.repo, spec.ref);
   mkdirSync(path.dirname(cached), { recursive: true });
   const work = mkdtempSync(path.join(tmpdir(), 'atemplate-runtime-'));

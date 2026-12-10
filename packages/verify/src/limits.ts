@@ -92,7 +92,7 @@ export function parseLimits(raw: Readonly<Record<string, unknown>>): LimitSpec[]
   return list.map((item: Record<string, unknown>, index) => {
     const where = `limits[${index}]`;
     for (const key of ['id', 'path', 'user', 'field']) {
-      if (typeof item[key] !== 'string') throw new Error(`${where}.${key} が要る`);
+      if (typeof item[key] !== 'string') throw new Error(`${where}.${key} が必要`);
     }
     const write = item.write as WriteStep | undefined;
     if (write === undefined || write.action !== 'fill') throw new Error(`${where}.write は action "fill" の要素にする`);
@@ -195,7 +195,7 @@ export async function runLimits(config: VerifyConfig, app: string, baseURL: stri
       });
       for (const limitCase of all.slice(1)) {
         if (first.captured === null) {
-          cases.push({ ...limitCase, ok: false, detail: '送り直す元のリクエストが無い' });
+          cases.push({ ...limitCase, ok: false, detail: '再送する元のリクエストが無い' });
           continue;
         }
         const replaced = first.captured.body.replaceAll(jsonInner(base.value), jsonInner(limitCase.value));

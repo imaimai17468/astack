@@ -53,7 +53,7 @@ export function quickSteps(app: string, files: readonly string[], docsBase: stri
   }
   if (files.some((file) => file.startsWith('atemplate/rules/'))) {
     const stale = writeRules(app, docsBase, true);
-    steps.push({ name: 'rules', ok: stale.length === 0, output: stale.length === 0 ? '' : `書き出しが古い: ${stale.join(', ')}。pnpm atemplate rules を動かす。` });
+    steps.push({ name: 'rules', ok: stale.length === 0, output: stale.length === 0 ? '' : `ルールの出力が古い: ${stale.join(', ')}。pnpm atemplate rules を実行する。` });
   }
   return steps;
 }
@@ -62,9 +62,9 @@ export function report(steps: readonly Step[]): string {
   const failed = steps.filter((step) => !step.ok);
   if (failed.length === 0) return `atemplate quick: ok（${steps.map((step) => step.name).join(', ') || '変更なし'}）`;
   return [
-    `atemplate quick: ${failed.length} 件が通らない。完了と言う前に直す。`,
+    `atemplate quick: ${failed.length} 件が失敗。完了と報告する前に修正する。`,
     ...failed.map((step) => `\n## ${step.name}\n${step.output}`),
-    '\nブラウザを使う検証はここでは回していない。完了の報告の前に pnpm atemplate verify も通す。',
+    '\nブラウザを使う検証はここでは実行していない。完了の報告の前に pnpm atemplate verify も実行する。',
   ].join('\n');
 }
 

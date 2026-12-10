@@ -109,7 +109,7 @@ export function appDir(app: string): string {
 
 export function runCompilerCheck(app: string): { refusals: Refusal[]; stale: string[]; exit: number; output: string } {
   const cli = path.join(app, 'node_modules', '@arkorlab', 'reactive-state', 'src', 'compiler', 'cli.ts');
-  if (!existsSync(cli)) throw new Error(`${cli} が無い。アプリの依存を入れる。`);
+  if (!existsSync(cli)) throw new Error(`${cli} が無い。アプリの依存をインストールする。`);
   const result = spawnSync(process.execPath, [cli, 'src', '--out', '.reactive', '--app', appDir(app), '--check', ...compilerOptions(app)], {
     cwd: app,
     encoding: 'utf8',
@@ -128,12 +128,12 @@ export interface Workaround {
 
 const LINE_RULES: ReadonlyArray<{ id: string; re: RegExp; why: string }> = [
   { id: 'cast', re: /\bas\s+any\b|\bas\s+unknown\s+as\b|<any>/, why: 'キャストで型の検査を外している。コンパイラは型を読むので型を偽ると誤って通ることがある。' },
-  { id: 'ts-ignore', re: /@ts-ignore|@ts-expect-error|@ts-nocheck/, why: 'TypeScript の検査を止めている。' },
-  { id: 'lint-disable', re: /eslint-disable|oxlint-disable|atemplate-lint-disable/, why: 'lint を止めている。止めるなら理由と期限とオペレーターの承認を同じ行に書く。' },
+  { id: 'ts-ignore', re: /@ts-ignore|@ts-expect-error|@ts-nocheck/, why: 'TypeScript の検査を無効にしている。' },
+  { id: 'lint-disable', re: /eslint-disable|oxlint-disable|atemplate-lint-disable/, why: 'lint を無効にしている。無効にする場合は理由と期限とオペレーターの承認を同じ行に書く。' },
   {
     id: 'hidden-name',
     re: /globalThis\s*\[|window\s*\[|=\s*Reflect\.get\b|['"]__pro['"]\s*\+|\beval\s*\(|new\s+Function\s*\(/,
-    why: 'コンパイラが追わない書き方（AGENTS.md の Known limits）。検査をすり抜けるための形は直しにならない。',
+    why: 'コンパイラが追わない書き方（AGENTS.md の Known limits）。検査をすり抜けるための書き方は修正にならない。',
   },
 ];
 
@@ -217,7 +217,7 @@ export function formatRefusals(result: RefusalsResult, docsBase: string): string
   }
   for (const file of result.stale) {
     lines.push(`    FAIL 生成物が古いか手で直されている: ${file}`);
-    lines.push('         直し方: 生成物を手で直さない。reactive dev かコンパイラで書き直す。');
+    lines.push('         対処: 生成物を手で編集しない。reactive dev かコンパイラで再生成する。');
   }
   for (const each of result.workarounds) {
     lines.push(`    FAIL 回避策 ${each.id} ${each.file}${each.line === '' ? '' : `: ${each.line}`}`);

@@ -25,7 +25,7 @@ export function parseRule(file: string, text: string): RuleSource {
   const head = match[1] ?? '';
   const name = /^name:\s*(.+)$/m.exec(head)?.[1]?.trim();
   const description = /^description:\s*(.+)$/m.exec(head)?.[1]?.trim();
-  if (name === undefined || description === undefined) throw new Error(`${file} に name と description が要る`);
+  if (name === undefined || description === undefined) throw new Error(`${file} に name と description が必要`);
   const paths: string[] = [];
   const block = /^paths:\s*\n((?:\s+-\s*.+\n?)+)/m.exec(head);
   if (block !== null) {
@@ -46,7 +46,7 @@ export function readRules(app: string): RuleSource[] {
     .map((file) => parseRule(file, readFileSync(path.join(dir, file), 'utf8')));
 }
 
-const GENERATED = (name: string): string => `atemplate rules が atemplate/rules/${name}.md から書いた。直さずに元を直して pnpm atemplate rules を動かす。`;
+const GENERATED = (name: string): string => `atemplate rules が atemplate/rules/${name}.md から生成した。このファイルは編集せず、原本を修正して pnpm atemplate rules を実行する。`;
 
 const BEGIN = '<!-- BEGIN:atemplate -->';
 const END = '<!-- END:atemplate -->';

@@ -53,7 +53,7 @@ function app(source: string, ref: string): string {
   return dir;
 }
 
-test('直していない管理ファイルは新しくし、直したものは混ぜ、package.json は直したキーを残す', async () => {
+test('変更されていない管理ファイルは更新し、変更されたものはマージし、package.json は変更されたキーを残す', async () => {
   const { dir, v1, v2 } = repo();
   const target = app(dir, v1);
   writeFileSync(path.join(target, 'next.config.ts'), 'A\nb\nc\n');
@@ -74,11 +74,11 @@ test('直していない管理ファイルは新しくし、直したものは�
   assert.equal((JSON.parse(readFileSync(path.join(target, 'atemplate', 'manifest.json'), 'utf8')) as { atemplateRef: string }).atemplateRef, v2);
 });
 
-test('同じ行を直していればぶつかりとして印を残す', async () => {
+test('同じ行が変更されていれば競合としてマーカーを残す', async () => {
   const { dir, v1, v2 } = repo();
   const target = app(dir, v1);
   writeFileSync(path.join(target, 'oxlint.config.ts'), 'x\nMINE\nz\n');
   const report = await upgrade({ app: target, to: v2, local: dir });
   assert.equal(report.files.find((each) => each.file === 'oxlint.config.ts')?.result, 'conflict');
-  assert.match(readFileSync(path.join(target, 'oxlint.config.ts'), 'utf8'), /<<<<<<< アプリ[\s\S]*MINE[\s\S]*Y2[\s\S]*>>>>>>> 新しい雛形/);
+  assert.match(readFileSync(path.join(target, 'oxlint.config.ts'), 'utf8'), /<<<<<<< アプリ[\s\S]*MINE[\s\S]*Y2[\s\S]*>>>>>>> 新しいテンプレート/);
 });

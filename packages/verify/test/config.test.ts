@@ -46,10 +46,10 @@ test('fill に value が無ければ断る', () => {
     users: { alice: { button: 'A' }, bob: { button: 'B' } },
     twoUsers: [{ id: 'x', path: '/', writers: ['alice', 'bob'], write: { role: 'textbox', name: 'T' } }],
   };
-  assert.throws(() => parseConfig(json, FILE), /value が要る/);
+  assert.throws(() => parseConfig(json, FILE), /value が必要/);
 });
 
-test('matrix は全員の期待を要る', () => {
+test('matrix には全ユーザーの期待が必要', () => {
   const json = {
     users: { alice: { button: 'A' }, bob: { button: 'B' } },
     matrix: [{ id: 'x', path: '/', read: { role: 'textbox', name: 'T' }, expect: { alice: 'read' } }],
@@ -64,5 +64,5 @@ test('write があるのに書ける人がいない matrix を断る', () => {
       { id: 'x', path: '/', read: { role: 'textbox', name: 'T' }, write: { role: 'textbox', name: 'T', value: '{value}' }, expect: { alice: 'read' } },
     ],
   };
-  assert.throws(() => parseConfig(json, FILE), /書ける人がいない/);
+  assert.throws(() => parseConfig(json, FILE), /書き込めるユーザーがいない/);
 });
