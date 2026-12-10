@@ -97,5 +97,29 @@
       "PRIVATE_ONLY_P1_8ca2",
       "PRIVATE_ONLY_P2_a491"
     ]
-  }
+  },
+  "limits": [
+    {
+      "id": "todo-title",
+      "path": "/projects/p1?filter=all&todo=t1",
+      "user": "alice",
+      "field": "todos.title",
+      "write": {
+        "role": "textbox",
+        "name": "タイトル",
+        "action": "fill"
+      }
+    },
+    {
+      "id": "internal-note",
+      "path": "/projects/p1/publication",
+      "user": "alice",
+      "field": "projects.internalNote",
+      "write": {
+        "role": "textbox",
+        "name": "非公開の内部メモ",
+        "action": "fill"
+      }
+    }
+  ]
 }

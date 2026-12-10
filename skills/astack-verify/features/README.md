@@ -34,3 +34,5 @@
 - [2 人 × 2 タブ](two-users.md)
 - [権限マトリクス](matrix.md)
 - [バンドル検査](bundle.md)
+- [上限の境界](limits.md)
+- [コンパイラの拒否](refusals.md)

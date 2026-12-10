@@ -47,6 +47,8 @@ astack verify <検証> --app <アプリ> [--only <シナリオ id>] [--url <base
 | `two-users` | 2 人 × 2 タブで許された人にだけ更新が届く | [two-users](features/two-users.md) |
 | `matrix` | 権限の期待表を全員について画面と送り直しで試す | [matrix](features/matrix.md) |
 | `bundle` | ブラウザに配る JS にサーバーのモジュールと秘密が無い | [bundle](features/bundle.md) |
+| `limits` | 上限ちょうどは通り 1 つ超えは決められたエラーコードで断られる | [limits](features/limits.md) |
+| `refusals` | コンパイラの拒否と古い生成物と回避策が無い | [refusals](features/refusals.md) |
 
 `--url` を渡すと launch していないインスタンス（プレビューや本番）を相手にします。
 

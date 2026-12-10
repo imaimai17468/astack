@@ -35,6 +35,18 @@ jobs:
       - run: ./astack verify two-users --app "$APP" --out "$APP/.astack/evidence/ci"
       - run: ./astack verify matrix --app "$APP" --out "$APP/.astack/evidence/ci"
       - run: ./astack verify bundle --app "$APP" --out "$APP/.astack/evidence/ci"
+      - run: ./astack verify limits --app "$APP" --out "$APP/.astack/evidence/ci"
+      - run: ./astack verify refusals --app "$APP" --base HEAD --out "$APP/.astack/evidence/ci"
+      - name: 壊した版で落ちる（refusals）
+        run: |
+          F="$APP/src/components/todo-details.reactive.tsx"
+          cp "$F" /tmp/details.tsx
+          sed -i 's/const user = await requireUser();/const user = (await requireUser()) as any;/' "$F"
+          grep -q 'as any' "$F"
+          if ./astack verify refusals --app "$APP" --base HEAD --out "$APP/.astack/evidence/ci-broken"; then
+            echo "壊した版で通ってしまった"; exit 1
+          fi
+          cp /tmp/details.tsx "$F"
       - name: 壊した版で落ちる（two-users）
         run: |
           cp "$APP/src/permissions.ts" /tmp/permissions.ts
