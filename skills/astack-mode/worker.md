@@ -9,4 +9,6 @@
 - `.reactive/` と生成されたルート `api/reactive-state/[...path]/route.ts` を手で直しません。
 - コンパイラの拒否を回避しません。キャスト、名前の付け替え、チェックを state の後ろへ移すことはしません。`R:reference/compiler-rules.md` に照らして直します。
 - 1 人と 1 タブで動いても動いたと言いません。2 人と 2 タブで確かめます。
+- 触った場所の判断はアプリの `astack/rules/` を読みます。
+- 完了の前に `pnpm check` と `pnpm astack verify` を通し、結果の行と証拠の場所を返します。
 - ブラウザに配る JS に秘密が無いと言うには、バンドル検査の結果を示します。
