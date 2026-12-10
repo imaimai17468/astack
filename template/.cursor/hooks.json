@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "hooks": {
+    "stop": [{ "command": "pnpm -s astack quick --hook cursor" }]
+  }
+}

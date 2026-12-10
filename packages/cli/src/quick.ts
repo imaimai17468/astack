@@ -1,0 +1,104 @@
+/**
+ * astack quick: 完了と言う前に、変えたファイルに関わる速い検査だけを回す（設計 5 章の 4 段目）。
+ * フックはここにだけ使う。Claude Code の Stop と Cursor の stop から呼ぶ。
+ *
+ * 回すもの: 型検査、変えたファイルの lint、関わるテスト、コンパイラの --check、ルールの書き出しの古さ。
+ * ブラウザを使う検証（astack verify）は遅いので回さない。完了の報告では astack verify の結果を別に貼る。
+ */
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { runCompilerCheck } from '@astack/verify';
+
+import { writeRules } from './rules.ts';
+
+export interface Step {
+  readonly name: string;
+  readonly ok: boolean;
+  readonly output: string;
+}
+
+function git(app: string, args: readonly string[]): string {
+  const result = spawnSync('git', [...args], { cwd: app, encoding: 'utf8' });
+  return result.status === 0 ? result.stdout : '';
+}
+
+export function changedFiles(app: string): string[] {
+  const tracked = git(app, ['diff', '--name-only', 'HEAD']).split('\n');
+  const untracked = git(app, ['ls-files', '--others', '--exclude-standard']).split('\n');
+  return [...new Set([...tracked, ...untracked])].filter((file) => file !== '' && existsSync(path.join(app, file)));
+}
+
+function run(app: string, name: string, command: string, args: readonly string[]): Step {
+  const result = spawnSync(command, [...args], { cwd: app, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+  const output = `${result.stdout ?? ''}${result.stderr ?? ''}`.trim();
+  return { name, ok: result.status === 0, output: output.split('\n').slice(-40).join('\n') };
+}
+
+const bin = (app: string, name: string): string => path.join(app, 'node_modules', '.bin', name);
+
+export function quickSteps(app: string, files: readonly string[], docsBase: string): Step[] {
+  const code = files.filter((file) => /\.(ts|tsx|mts)$/.test(file) && !file.startsWith('astack/'));
+  const steps: Step[] = [];
+  if (code.length > 0) {
+    steps.push(run(app, 'typecheck', bin(app, 'tsgo'), ['--noEmit']));
+    steps.push(run(app, 'lint', bin(app, 'vp'), ['lint', ...code]));
+    steps.push(run(app, 'test', bin(app, 'vp'), ['test', 'related', ...code, '--run', '--passWithNoTests']));
+  }
+  if (files.some((file) => file.startsWith('src/') || file.startsWith('.reactive/'))) {
+    const compiled = runCompilerCheck(app);
+    const ok = compiled.refusals.length === 0 && compiled.stale.length === 0 && compiled.exit === 0;
+    steps.push({ name: 'compiler', ok, output: ok ? '' : compiled.output.trim().split('\n').slice(-40).join('\n') });
+  }
+  if (files.some((file) => file.startsWith('astack/rules/'))) {
+    const stale = writeRules(app, docsBase, true);
+    steps.push({ name: 'rules', ok: stale.length === 0, output: stale.length === 0 ? '' : `書き出しが古い: ${stale.join(', ')}。pnpm astack rules を動かす。` });
+  }
+  return steps;
+}
+
+export function report(steps: readonly Step[]): string {
+  const failed = steps.filter((step) => !step.ok);
+  if (failed.length === 0) return `astack quick: ok（${steps.map((step) => step.name).join(', ') || '変更なし'}）`;
+  return [
+    `astack quick: ${failed.length} 件が通らない。完了と言う前に直す。`,
+    ...failed.map((step) => `\n## ${step.name}\n${step.output}`),
+    '\nブラウザを使う検証はここでは回していない。完了の報告の前に pnpm astack verify も通す。',
+  ].join('\n');
+}
+
+export type Hook = 'claude' | 'cursor' | null;
+
+interface HookInput {
+  readonly stop_hook_active?: boolean;
+  readonly loop_count?: number;
+}
+
+function readHookInput(): HookInput {
+  try {
+    return JSON.parse(readFileSync(0, 'utf8')) as HookInput;
+  } catch {
+    return {};
+  }
+}
+
+/** フックの決まりに合わせて結果を返す。Claude Code は終了コード 2 と stderr、Cursor は followup_message。 */
+export function quick(app: string, hook: Hook, docsBase: string): number {
+  const input = hook === null ? {} : readHookInput();
+  const steps = quickSteps(app, changedFiles(app), docsBase);
+  const text = report(steps);
+  const ok = steps.every((step) => step.ok);
+  if (hook === 'claude') {
+    if (ok) return 0;
+    console.error(text);
+    // 一度止めても直らないときは止め続けない。同じ指摘で回り続けないため。
+    return input.stop_hook_active === true ? 0 : 2;
+  }
+  if (hook === 'cursor') {
+    if (!ok && (input.loop_count ?? 0) < 1) console.log(JSON.stringify({ followup_message: text }));
+    return 0;
+  }
+  console.log(text);
+  return ok ? 0 : 1;
+}

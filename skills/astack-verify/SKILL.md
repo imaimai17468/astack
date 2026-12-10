@@ -56,6 +56,8 @@ astack verify <検証> --app <アプリ> [--only <シナリオ id>] [--url <base
 | `bundle` | ブラウザに配る JS にサーバーのモジュールと秘密が無い | [bundle](features/bundle.md) |
 | `limits` | 上限ちょうどは通り 1 つ超えは決められたエラーコードで断られる | [limits](features/limits.md) |
 | `refusals` | コンパイラの拒否と古い生成物と回避策が無い | [refusals](features/refusals.md) |
+| `ppr` | ルートごとの静的か動的かが期待どおりで、静的な殻にカナリアが無い | [ppr](features/ppr.md) |
+| `arkor` | `.arkor/` の blob がそろい、配るものに秘密とソースマップが無い | [arkor](features/arkor.md) |
 
 `--url` を渡すと launch していないインスタンス（プレビューや本番）を相手にします。
 

@@ -36,3 +36,5 @@
 - [バンドル検査](bundle.md)
 - [上限の境界](limits.md)
 - [コンパイラの拒否](refusals.md)
+- [PPR の殻](ppr.md)
+- [配布物](arkor.md)

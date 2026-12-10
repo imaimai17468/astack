@@ -5,6 +5,8 @@ import type { ParseArgsOptionsConfig } from 'node:util';
 import { alive, createFixture, instanceDoctor, launch, loadConfig, readLaunch, runId, stop, VERIFIERS } from '@astack/verify';
 
 import { doctor, failed, formatReport } from './doctor.ts';
+import { quick, type Hook } from './quick.ts';
+import { writeRules } from './rules.ts';
 
 export type Values = Record<string, string | boolean | string[] | undefined>;
 
@@ -43,10 +45,12 @@ function isGitRepo(app: string): boolean {
 export function planAll(app: string, values: Values): string[] {
   const raw = loadConfig(app).raw;
   const plan = ['refusals', 'bundle'];
+  if (raw.routes !== undefined) plan.push('ppr');
+  if (existsSync(path.join(app, 'node_modules', '@stayingupwind', 'adapter'))) plan.push('arkor');
   if (Array.isArray(raw.twoUsers) && raw.twoUsers.length > 0) plan.push('two-users');
   if (Array.isArray(raw.matrix) && raw.matrix.length > 0) plan.push('matrix');
   if (Array.isArray(raw.limits) && raw.limits.length > 0) plan.push('limits');
-  if (values['skip-build'] === true) return plan.filter((name) => name !== 'bundle');
+  if (values['skip-build'] === true) return plan.filter((name) => !['bundle', 'ppr', 'arkor'].includes(name));
   return plan;
 }
 
@@ -65,6 +69,42 @@ export const COMMANDS: Record<string, Command> = {
       const report = doctor({ app: text(values, 'app', process.cwd()) });
       console.log(values.json === true ? JSON.stringify(report, null, 2) : formatReport(report));
       return failed(report) ? 1 : 0;
+    },
+  },
+  rules: {
+    summary: 'astack/rules の元を Claude Code・Cursor・Codex の場所に書き出す',
+    help: [
+      '使い方: astack rules [--app <dir>] [--check]',
+      '',
+      '.claude/rules/astack-*.md（paths）、.cursor/rules/astack-*.mdc（globs）、AGENTS.md の astack の段を書く。',
+      '--check は書かずに古いものを出して終了コード 1 にする。',
+    ].join('\n'),
+    options: { app: { type: 'string' }, check: { type: 'boolean' } },
+    run(values) {
+      const app = path.resolve(text(values, 'app', process.cwd()));
+      const docsBase = doctor({ app }).docs.reactiveState?.base ?? 'https://raw.githubusercontent.com/arkorlab/reactive-state/main/docs/';
+      const check = values.check === true;
+      const changed = writeRules(app, docsBase, check);
+      if (changed.length === 0) console.log('ルールの書き出しは最新');
+      else console.log(`${check ? '古い' : '書いた'}: ${changed.join(', ')}`);
+      return check && changed.length > 0 ? 1 : 0;
+    },
+  },
+  quick: {
+    summary: '完了の前に、変えたファイルに関わる速い検査だけを回す（フック用）',
+    help: [
+      '使い方: astack quick [--app <dir>] [--hook claude|cursor]',
+      '',
+      '型検査、変えたファイルの lint、関わるテスト、コンパイラの --check、ルールの書き出しの古さを見る。',
+      '--hook claude は通らなければ終了コード 2 で stderr に出す（Claude Code の Stop フック）。',
+      '--hook cursor は通らなければ followup_message を出す（Cursor の stop フック）。',
+    ].join('\n'),
+    options: { app: { type: 'string' }, hook: { type: 'string' } },
+    run(values) {
+      const app = path.resolve(text(values, 'app', process.cwd()));
+      const hook = values.hook === 'claude' || values.hook === 'cursor' ? (values.hook as Hook) : null;
+      const docsBase = doctor({ app }).docs.reactiveState?.base ?? 'https://raw.githubusercontent.com/arkorlab/reactive-state/main/docs/';
+      return quick(app, hook, docsBase);
     },
   },
   fixture: {

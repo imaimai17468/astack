@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
+import { writeRules } from './rules.ts';
 import { atLeast, parseVersion, sameMinor } from './semver.ts';
 import { SUPPORT } from '@astack/verify';
 
@@ -328,6 +329,15 @@ export function doctor(options: DoctorOptions): DoctorReport {
 
   checks.push(...checkProject(app));
   checks.push(...checkManaged(app));
+  const docsBase = reactiveDocs.docs?.base;
+  if (docsBase !== undefined && existsSync(path.join(app, 'astack', 'rules'))) {
+    const stale = writeRules(app, docsBase, true);
+    checks.push(
+      stale.length === 0
+        ? { id: 'rules', status: 'ok', message: 'ルールの書き出しは最新' }
+        : { id: 'rules', status: 'warn', message: `ルールの書き出しが古い: ${stale.join(', ')}`, fix: 'pnpm astack rules を動かす。' },
+    );
+  }
 
   const pstack = findPstack(home, app);
   if (pstack === null) {

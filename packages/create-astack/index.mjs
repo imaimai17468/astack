@@ -103,6 +103,8 @@ async function main(argv) {
     execFileSync(process.execPath, ['astack/bin/sync.mjs'], { cwd: dir, stdio: 'inherit', env });
     log('依存を入れる');
     execFileSync('pnpm', ['install'], { cwd: dir, stdio: 'inherit', env });
+    log('ルールを Claude Code・Cursor・Codex の場所に書き出す');
+    execFileSync(process.execPath, ['astack/vendor/astack/cli/src/cli.ts', 'rules'], { cwd: dir, stdio: 'inherit', env });
   }
   if (values['no-git'] !== true) {
     execFileSync('git', ['init', '-q'], { cwd: dir });

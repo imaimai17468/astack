@@ -1,0 +1,9 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [{ "type": "command", "command": "pnpm -s astack quick --hook claude", "timeout": 300 }]
+      }
+    ]
+  }
+}

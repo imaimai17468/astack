@@ -184,6 +184,11 @@ const CONFIGS = ['next.config.ts', 'next.config.mts', 'next.config.mjs', 'next.c
 
 /** アプリを写してブラウザ向けソースマップ付きで本番ビルドする。写した場所を返す。 */
 export function buildWithSourceMaps(app: string, log: (line: string) => void): string {
+  return buildCopy(app, log, { sourceMaps: true });
+}
+
+/** アプリを一時ディレクトリに写して本番ビルドする。アプリのファイルは変えない。 */
+export function buildCopy(app: string, log: (line: string) => void, options: { readonly sourceMaps: boolean }): string {
   const root = mkdtempSync(path.join(tmpdir(), 'astack-bundle-'));
   const copy = path.join(root, path.basename(app));
   // Turbopack は root の外へのリンクを追わないので node_modules も写す。リンクは書いたまま写す。
@@ -197,23 +202,25 @@ export function buildWithSourceMaps(app: string, log: (line: string) => void): s
       return !['.next', '.data', '.git', '.arkor', '.upwind'].includes(top ?? '') && !relative.startsWith(`.astack${path.sep}`);
     },
   });
-  const existing = CONFIGS.find((name) => existsSync(path.join(copy, name)));
-  if (existing !== undefined) {
-    const ext = path.extname(existing);
-    renameSync(path.join(copy, existing), path.join(copy, `next.config.original${ext}`));
-    writeFileSync(
-      path.join(copy, `next.config${ext}`),
-      '// @ts-nocheck astack verify bundle が一時コピーにだけ書く。\n' +
-        `import original from './next.config.original${ext === '.ts' || ext === '.mts' ? '' : ext}';\n` +
-        'export default typeof original === "function"\n' +
-        '  ? async (...args) => ({ ...(await original(...args)), productionBrowserSourceMaps: true })\n' +
-        '  : { ...original, productionBrowserSourceMaps: true };\n',
-    );
-  } else {
-    writeFileSync(path.join(copy, 'next.config.mjs'), 'export default { productionBrowserSourceMaps: true };\n');
+  if (options.sourceMaps) {
+    const existing = CONFIGS.find((name) => existsSync(path.join(copy, name)));
+    if (existing !== undefined) {
+      const ext = path.extname(existing);
+      renameSync(path.join(copy, existing), path.join(copy, `next.config.original${ext}`));
+      writeFileSync(
+        path.join(copy, `next.config${ext}`),
+        '// @ts-nocheck astack verify bundle が一時コピーにだけ書く。\n' +
+          `import original from './next.config.original${ext === '.ts' || ext === '.mts' ? '' : ext}';\n` +
+          'export default typeof original === "function"\n' +
+          '  ? async (...args) => ({ ...(await original(...args)), productionBrowserSourceMaps: true })\n' +
+          '  : { ...original, productionBrowserSourceMaps: true };\n',
+      );
+    } else {
+      writeFileSync(path.join(copy, 'next.config.mjs'), 'export default { productionBrowserSourceMaps: true };\n');
+    }
   }
   const adapter = path.join(app, 'node_modules', '@arkorlab', 'reactive-state', 'src', 'next', 'adapter.ts');
-  log(`本番ビルド（${copy}）`);
+  log(`本番ビルド${options.sourceMaps ? '（ソースマップ付き）' : ''}（${copy}）`);
   try {
     execFileSync(path.join(copy, 'node_modules', '.bin', 'next'), ['build'], {
       cwd: copy,
