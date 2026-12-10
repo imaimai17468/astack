@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/fallow/schema.json",
-  "ignorePatterns": [".next/**", ".reactive/**", "astack/**"],
+  "ignorePatterns": [".next/**", ".reactive/**", "atemplate/**"],
   "rules": {
     "boundary-violation": "error",
     "circular-dependencies": "error"
@@ -54,9 +54,9 @@
   },
   "entry": ["mootant.config.ts", "vitest.oracle.config.ts"],
   "ignoreDependencies": [
-    "@astack/cli",
-    "@astack/verify",
-    "@astack/oxlint-plugin",
+    "@atemplate/cli",
+    "@atemplate/verify",
+    "@atemplate/oxlint-plugin",
     "playwright-core",
     "esbuild"
   ]

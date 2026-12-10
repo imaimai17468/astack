@@ -1,0 +1,22 @@
+{
+  "files": [
+    "atemplate/bin/sync.mjs",
+    "atemplate/stack.json",
+    "next.config.ts",
+    "tsconfig.json",
+    "postcss.config.mjs",
+    "oxlint.config.ts",
+    "vite.config.ts",
+    ".fallowrc.json",
+    "mootant.config.ts",
+    "vitest.oracle.config.ts",
+    ".claude/settings.json",
+    ".cursor/hooks.json",
+    "atemplate/rules/always.md",
+    "atemplate/rules/app.md",
+    "atemplate/rules/domain.md",
+    "atemplate/rules/features.md",
+    "atemplate/rules/reactive.md",
+    "atemplate/rules/tests.md"
+  ]
+}

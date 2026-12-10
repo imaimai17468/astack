@@ -21,26 +21,26 @@ jobs:
           node-version: 24.15.0
       - uses: actions/cache@v4
         with:
-          path: ~/.cache/astack
+          path: ~/.cache/atemplate
           key: reactive-state-${{ hashFiles('packages/verify/src/support.ts') }}
       - run: pnpm install --frozen-lockfile
       - run: sudo apt-get update
       - run: node packages/verify/node_modules/playwright-core/cli.js install --with-deps chromium
-      - run: pnpm -s astack fixture "$APP"
-      - run: pnpm -s astack launch --app "$APP" --port 3100 --fresh
-      - run: pnpm -s astack verify doctor --app "$APP"
-      - run: pnpm -s astack verify two-users --app "$APP" --out "$APP/.astack/evidence/ci"
-      - run: pnpm -s astack verify matrix --app "$APP" --out "$APP/.astack/evidence/ci"
-      - run: pnpm -s astack verify bundle --app "$APP" --out "$APP/.astack/evidence/ci"
-      - run: pnpm -s astack verify limits --app "$APP" --out "$APP/.astack/evidence/ci"
-      - run: pnpm -s astack verify refusals --app "$APP" --base HEAD --out "$APP/.astack/evidence/ci"
+      - run: pnpm -s atemplate fixture "$APP"
+      - run: pnpm -s atemplate launch --app "$APP" --port 3100 --fresh
+      - run: pnpm -s atemplate verify doctor --app "$APP"
+      - run: pnpm -s atemplate verify two-users --app "$APP" --out "$APP/.atemplate/evidence/ci"
+      - run: pnpm -s atemplate verify matrix --app "$APP" --out "$APP/.atemplate/evidence/ci"
+      - run: pnpm -s atemplate verify bundle --app "$APP" --out "$APP/.atemplate/evidence/ci"
+      - run: pnpm -s atemplate verify limits --app "$APP" --out "$APP/.atemplate/evidence/ci"
+      - run: pnpm -s atemplate verify refusals --app "$APP" --base HEAD --out "$APP/.atemplate/evidence/ci"
       - name: 壊した版で落ちる（refusals）
         run: |
           F="$APP/src/components/todo-details.reactive.tsx"
           cp "$F" /tmp/details.tsx
           sed -i 's/const user = await requireUser();/const user = (await requireUser()) as any;/' "$F"
           grep -q 'as any' "$F"
-          if pnpm -s astack verify refusals --app "$APP" --base HEAD --out "$APP/.astack/evidence/ci-broken"; then
+          if pnpm -s atemplate verify refusals --app "$APP" --base HEAD --out "$APP/.atemplate/evidence/ci-broken"; then
             echo "壊した版で通ってしまった"; exit 1
           fi
           cp /tmp/details.tsx "$F"
@@ -49,7 +49,7 @@ jobs:
           cp "$APP/src/permissions.ts" /tmp/permissions.ts
           sed -i 's/  if (!owner \&\& membership === undefined) forbidden();/  \/\/ broken/' "$APP/src/permissions.ts"
           sleep 10
-          if pnpm -s astack verify two-users --app "$APP" --out "$APP/.astack/evidence/ci-broken"; then
+          if pnpm -s atemplate verify two-users --app "$APP" --out "$APP/.atemplate/evidence/ci-broken"; then
             echo "壊した版で通ってしまった"; exit 1
           fi
           cp /tmp/permissions.ts "$APP/src/permissions.ts"
@@ -59,7 +59,7 @@ jobs:
           cp "$F" /tmp/publication.tsx
           sed -i 's/assertOwnsProject/requireProjectAccess/g' "$F"
           sleep 10
-          if pnpm -s astack verify matrix --app "$APP" --only internal-note --out "$APP/.astack/evidence/ci-broken"; then
+          if pnpm -s atemplate verify matrix --app "$APP" --only internal-note --out "$APP/.atemplate/evidence/ci-broken"; then
             echo "壊した版で通ってしまった"; exit 1
           fi
           cp /tmp/publication.tsx "$F"
@@ -68,16 +68,16 @@ jobs:
           F="$APP/src/domain/todo-filter.ts"
           perl -0pi -e "s/(export function [^\\n]*\\{\\n)/\\1  if (String(arguments.length) === 'x') console.log('PRIVATE_ONLY_P1_8ca2_do_not_publish');\\n/" "$F"
           grep -q PRIVATE_ONLY "$F"
-          if pnpm -s astack verify bundle --app "$APP" --out "$APP/.astack/evidence/ci-broken"; then
+          if pnpm -s atemplate verify bundle --app "$APP" --out "$APP/.atemplate/evidence/ci-broken"; then
             echo "壊した版で通ってしまった"; exit 1
           fi
       - if: always()
-        run: pnpm -s astack cleanup --app "$APP"
+        run: pnpm -s atemplate cleanup --app "$APP"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: evidence
           path: |
-            ${{ runner.temp }}/fixture/.astack/evidence
-            ${{ runner.temp }}/fixture/.astack/run/dev.log
+            ${{ runner.temp }}/fixture/.atemplate/evidence
+            ${{ runner.temp }}/fixture/.atemplate/run/dev.log
           if-no-files-found: ignore

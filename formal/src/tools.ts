@@ -2,7 +2,7 @@
  * 検証に使う道具を用意する。
  * - Java: PATH の java が 11 以上ならそれを使う。無ければ mise で temurin-21 を入れる。
  * - tla2tools.jar: 版を固定する。sha256 を確かめてからキャッシュに置く。
- * キャッシュはリポジトリの外に置く (ASTACK_FORMAL_CACHE か ~/.cache/astack-formal)。
+ * キャッシュはリポジトリの外に置く (ATEMPLATE_FORMAL_CACHE か ~/.cache/atemplate-formal)。
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -19,7 +19,7 @@ export const TLA_TOOLS = {
 export const JAVA = { mise: 'java@temurin-21', minimumMajor: 11 } as const;
 
 export function cacheDir(): string {
-  const dir = process.env['ASTACK_FORMAL_CACHE'] ?? path.join(process.env['XDG_CACHE_HOME'] ?? path.join(homedir(), '.cache'), 'astack-formal');
+  const dir = process.env['ATEMPLATE_FORMAL_CACHE'] ?? path.join(process.env['XDG_CACHE_HOME'] ?? path.join(homedir(), '.cache'), 'atemplate-formal');
   mkdirSync(dir, { recursive: true });
   return dir;
 }

@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { writeRules } from './rules.ts';
 import { atLeast, parseVersion, sameMinor } from './semver.ts';
-import { SUPPORT } from '@astack/verify';
+import { SUPPORT } from '@atemplate/verify';
 
 export type Status = 'ok' | 'warn' | 'fail' | 'skip';
 
@@ -37,18 +37,18 @@ export interface DoctorOptions {
 }
 
 interface StackFile {
-  readonly astack?: { readonly ref?: string };
+  readonly atemplate?: { readonly ref?: string };
   readonly reactiveState?: { readonly ref?: string; readonly contentHash?: string };
 }
 
 interface Manifest {
-  readonly astackRef: string;
+  readonly atemplateRef: string;
   readonly files: Readonly<Record<string, string>>;
 }
 
-/** create-astack で作ったアプリの管理ファイルと vendor を確かめる。 */
+/** create-atemplate で作ったアプリの管理ファイルと vendor を確かめる。 */
 export function checkManaged(app: string): Check[] {
-  const manifest = readJson<Manifest>(path.join(app, 'astack', 'manifest.json'));
+  const manifest = readJson<Manifest>(path.join(app, 'atemplate', 'manifest.json'));
   if (manifest === null) return [];
   const checks: Check[] = [];
   const changed: string[] = [];
@@ -59,31 +59,31 @@ export function checkManaged(app: string): Check[] {
     else if (createHash('sha256').update(readFileSync(full)).digest('hex') !== hash) changed.push(file);
   }
   if (missing.length > 0) {
-    checks.push({ id: 'managed', status: 'fail', message: `管理ファイルが無い: ${missing.join(', ')}`, fix: 'astack upgrade で書き直すか、消した理由をオペレーターに伝える。' });
+    checks.push({ id: 'managed', status: 'fail', message: `管理ファイルが無い: ${missing.join(', ')}`, fix: 'atemplate upgrade で書き直すか、消した理由をオペレーターに伝える。' });
   } else if (changed.length > 0) {
     checks.push({
       id: 'managed',
       status: 'warn',
       message: `管理ファイルが直されている: ${changed.join(', ')}`,
-      fix: 'astack upgrade は 3-way マージで直した所を残す。直す理由が astack 側の不具合なら astack に報告する。',
+      fix: 'atemplate upgrade は 3-way マージで直した所を残す。直す理由が atemplate 側の不具合なら atemplate に報告する。',
     });
   } else {
-    checks.push({ id: 'managed', status: 'ok', message: `管理ファイル ${Object.keys(manifest.files).length} 個は astack ${manifest.astackRef.slice(0, 12)} のまま` });
+    checks.push({ id: 'managed', status: 'ok', message: `管理ファイル ${Object.keys(manifest.files).length} 個は atemplate ${manifest.atemplateRef.slice(0, 12)} のまま` });
   }
-  const stack = readJson<StackFile>(path.join(app, 'astack', 'stack.json'));
-  const placed = readJson<{ ref?: string }>(path.join(app, 'astack', 'vendor', 'reactive-state', '.astack-source.json'));
+  const stack = readJson<StackFile>(path.join(app, 'atemplate', 'stack.json'));
+  const placed = readJson<{ ref?: string }>(path.join(app, 'atemplate', 'vendor', 'reactive-state', '.atemplate-source.json'));
   if (stack?.reactiveState?.ref !== undefined && placed?.ref !== stack.reactiveState.ref) {
     checks.push({
       id: 'vendor',
       status: 'fail',
-      message: `astack/vendor/reactive-state が stack.json の ${stack.reactiveState.ref.slice(0, 12)} でない（${placed?.ref?.slice(0, 12) ?? '無し'}）`,
-      fix: 'pnpm install を動かす。preinstall が astack/vendor/ を作り直す。',
+      message: `atemplate/vendor/reactive-state が stack.json の ${stack.reactiveState.ref.slice(0, 12)} でない（${placed?.ref?.slice(0, 12) ?? '無し'}）`,
+      fix: 'pnpm install を動かす。preinstall が atemplate/vendor/ を作り直す。',
     });
   }
   return checks;
 }
 
-interface AstackConfig {
+interface AtemplateConfig {
   readonly reactiveStateRef?: string;
 }
 
@@ -123,8 +123,8 @@ function reactiveStateDocs(app: string, installed: string | null): { docs: DocsR
       },
     };
   }
-  const config = readJson<AstackConfig>(path.join(app, '.astack', 'config.json'));
-  const stack = readJson<StackFile>(path.join(app, 'astack', 'stack.json'));
+  const config = readJson<AtemplateConfig>(path.join(app, '.atemplate', 'config.json'));
+  const stack = readJson<StackFile>(path.join(app, 'atemplate', 'stack.json'));
   const ref = stack?.reactiveState?.ref ?? config?.reactiveStateRef;
   if (ref !== undefined && /^[0-9a-f]{7,40}$/.test(ref)) {
     return {
@@ -142,7 +142,7 @@ function reactiveStateDocs(app: string, installed: string | null): { docs: DocsR
       id: 'reactive-state',
       status: 'warn',
       message: `${installed}。入っているコミットがわからない`,
-      fix: '.astack/config.json に {"reactiveStateRef": "<入れたコミットの sha>"} を書く。npm に出るまで reactive-state には版のタグが無い。',
+      fix: '.atemplate/config.json に {"reactiveStateRef": "<入れたコミットの sha>"} を書く。npm に出るまで reactive-state には版のタグが無い。',
     },
   };
 }
@@ -330,12 +330,12 @@ export function doctor(options: DoctorOptions): DoctorReport {
   checks.push(...checkProject(app));
   checks.push(...checkManaged(app));
   const docsBase = reactiveDocs.docs?.base;
-  if (docsBase !== undefined && existsSync(path.join(app, 'astack', 'rules'))) {
+  if (docsBase !== undefined && existsSync(path.join(app, 'atemplate', 'rules'))) {
     const stale = writeRules(app, docsBase, true);
     checks.push(
       stale.length === 0
         ? { id: 'rules', status: 'ok', message: 'ルールの書き出しは最新' }
-        : { id: 'rules', status: 'warn', message: `ルールの書き出しが古い: ${stale.join(', ')}`, fix: 'pnpm astack rules を動かす。' },
+        : { id: 'rules', status: 'warn', message: `ルールの書き出しが古い: ${stale.join(', ')}`, fix: 'pnpm atemplate rules を動かす。' },
     );
   }
 
@@ -359,7 +359,7 @@ export function doctor(options: DoctorOptions): DoctorReport {
 const MARK: Record<Status, string> = { ok: 'ok  ', warn: 'warn', fail: 'FAIL', skip: 'skip' };
 
 export function formatReport(report: DoctorReport): string {
-  const lines = [`astack doctor: ${report.app}`];
+  const lines = [`atemplate doctor: ${report.app}`];
   for (const check of report.checks) {
     lines.push(`  ${MARK[check.status]} ${check.id}: ${check.message}`);
     if (check.fix !== undefined && check.status !== 'ok') lines.push(`       直し方: ${check.fix}`);

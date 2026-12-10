@@ -11,7 +11,7 @@
  * - 期待の書き方は 2 つ。
  *   ヘルパーの期待: 表ごとに書き込みに要るはずの権限ヘルパーを名前で指す (reactive-state の fixture)。
  *   役割の表の期待: 持ち主と書けるメンバーと読むだけのメンバーとそれ以外の 4 つの役割ごとに
- *   できることを書く。表ごとに要る行い (例: edit) を書く (create-astack の雛形)。
+ *   できることを書く。表ごとに要る行い (例: edit) を書く (create-atemplate の雛形)。
  * - 性質:
  *   WritesFollowRule: 通った書き込みは期待も許す。
  *   RemovedMemberCannotWrite: 通った書き込みの書き手はその範囲の持ち主かメンバーである。
@@ -432,7 +432,7 @@ export function generateAppModel(input: GenerateInput): GeneratedModel {
   }
   const tla = [
     `---- MODULE ${moduleName} ----`,
-    `\\* astack-formal の生成器が書いた。手で直さない。`,
+    `\\* atemplate-formal の生成器が書いた。手で直さない。`,
     `\\* 元: ${sources}。`,
     `EXTENDS Integers, FiniteSets, TLC`,
     ``,
@@ -481,7 +481,7 @@ export function generateAppModel(input: GenerateInput): GeneratedModel {
     ``,
   ].join('\n');
   const cfg = [
-    `\\* astack-formal の生成器が書いた。`,
+    `\\* atemplate-formal の生成器が書いた。`,
     `SPECIFICATION Spec`,
     `CONSTANT Null = Null`,
     ...only.map((property) => `INVARIANT ${property}`),

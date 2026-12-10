@@ -4,9 +4,9 @@ import { parseArgs } from 'node:util';
 import { COMMANDS } from './commands.ts';
 
 function usage(): string {
-  const lines = ['使い方: astack <command> [options]', '', 'コマンド:'];
+  const lines = ['使い方: atemplate <command> [options]', '', 'コマンド:'];
   for (const [name, command] of Object.entries(COMMANDS)) lines.push(`  ${name.padEnd(12)} ${command.summary}`);
-  lines.push('', '各コマンドの説明: astack <command> --help');
+  lines.push('', '各コマンドの説明: atemplate <command> --help');
   return lines.join('\n');
 }
 

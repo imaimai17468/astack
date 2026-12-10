@@ -22,7 +22,7 @@ test('ソースマップの source をアプリからの相対にする', () => 
 });
 
 function staticDir(files: Record<string, string>): { root: string; app: string } {
-  const root = mkdtempSync(path.join(tmpdir(), 'astack-bundle-test-'));
+  const root = mkdtempSync(path.join(tmpdir(), 'atemplate-bundle-test-'));
   const app = path.join(root, 'app');
   for (const [name, body] of Object.entries(files)) {
     const file = path.join(root, 'static', name);

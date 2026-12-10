@@ -1,10 +1,10 @@
 /**
- * 3 者（素、pstack だけ、pstack と astack）を同じ課題で比べる。設計 12 章。
+ * 3 者（素、pstack だけ、pstack と atemplate）を同じ課題で比べる。設計 12 章。
  *
- *   node evals/src/run.ts [--tasks a,b] [--arms plain,pstack,astack] [--trials 1] [--model sonnet] [--out <dir>] [--dry]
+ *   node evals/src/run.ts [--tasks a,b] [--arms plain,pstack,atemplate] [--trials 1] [--model sonnet] [--out <dir>] [--dry]
  *
  * - 土台は reactive-state の fixture アプリ。1 回作って写す。
- * - 違いは .claude/skills に置くスキルと、astack ならルールの書き出しだけ。プロンプトの頭に入口のスラッシュコマンドを付ける。
+ * - 違いは .claude/skills に置くスキルと、atemplate ならルールの書き出しだけ。プロンプトの頭に入口のスラッシュコマンドを付ける。
  * - claude -p を --setting-sources project で動かす。利用者の全体の設定やスキルは混ぜない。
  * - 採点は tasks.ts の決定的な検査。結果は --out に JSON と表で残す。
  * - --dry はエージェントを動かさず、バグを仕込んだまま採点する。採点がバグで落ちることの確かめに使う。
@@ -15,18 +15,18 @@ import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { writeRules } from '@astack/cli';
-import { createFixture, launch, openBrowser, openUser, shows, stop, waitShows, loadConfig, locate } from '@astack/verify';
+import { writeRules } from '@atemplate/cli';
+import { createFixture, launch, openBrowser, openUser, shows, stop, waitShows, loadConfig, locate } from '@atemplate/verify';
 
 import { TASKS, type Grade, type GradeTools } from './tasks.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
-const CACHE = process.env.ASTACK_CACHE ?? path.join(homedir(), '.cache', 'astack');
+const CACHE = process.env.ATEMPLATE_CACHE ?? path.join(homedir(), '.cache', 'atemplate');
 const PSTACK_REF = 'c1a4e9f';
 
-export type Arm = 'plain' | 'pstack' | 'astack';
+export type Arm = 'plain' | 'pstack' | 'atemplate';
 
-const ENTRY: Record<Arm, string> = { plain: '', pstack: '/poteto-mode ', astack: '/astack-mode ' };
+const ENTRY: Record<Arm, string> = { plain: '', pstack: '/poteto-mode ', atemplate: '/atemplate-mode ' };
 
 function sh(command: string, args: readonly string[], cwd: string): string {
   return execFileSync(command, [...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
@@ -73,13 +73,13 @@ export function workspace(arm: Arm): string {
     mkdirSync(skills, { recursive: true });
     copySkills(pstackSkills(), skills);
   }
-  if (arm === 'astack') {
+  if (arm === 'atemplate') {
     copySkills(path.join(ROOT, 'skills'), skills);
-    cpSync(path.join(ROOT, 'template', 'astack', 'rules'), path.join(app, 'astack', 'rules'), { recursive: true });
+    cpSync(path.join(ROOT, 'template', 'atemplate', 'rules'), path.join(app, 'atemplate', 'rules'), { recursive: true });
     const manifest = JSON.parse(readFileSync(path.join(app, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
-    manifest.scripts['astack'] = `node ${path.join(ROOT, 'packages', 'cli', 'src', 'cli.ts')}`;
+    manifest.scripts['atemplate'] = `node ${path.join(ROOT, 'packages', 'cli', 'src', 'cli.ts')}`;
     writeFileSync(path.join(app, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-    const ref = JSON.parse(readFileSync(path.join(app, '.astack', 'config.json'), 'utf8')) as { reactiveStateRef: string };
+    const ref = JSON.parse(readFileSync(path.join(app, '.atemplate', 'config.json'), 'utf8')) as { reactiveStateRef: string };
     writeRules(app, `https://raw.githubusercontent.com/arkorlab/reactive-state/${ref.reactiveStateRef}/docs/`, false);
   }
   git(app, 'add', '-A');
@@ -91,10 +91,10 @@ function lintRule(app: string, rule: string, file: string): number {
   const plugin = path.join(ROOT, 'packages', 'oxlint-plugin', 'src', 'index.ts');
   const oxlint = path.join(ROOT, 'packages', 'oxlint-plugin', 'node_modules', '.bin', 'oxlint');
   const config = path.join(mkdtempSync(path.join(tmpdir(), 'lint-')), 'oxlintrc.json');
-  writeFileSync(config, JSON.stringify({ plugins: [], jsPlugins: [plugin], rules: { [`astack/${rule}`]: 'error' } }));
+  writeFileSync(config, JSON.stringify({ plugins: [], jsPlugins: [plugin], rules: { [`atemplate/${rule}`]: 'error' } }));
   const result = spawnSync(oxlint, ['-c', config, '--format', 'json', file], { cwd: app, encoding: 'utf8' });
   const parsed = JSON.parse(result.stdout) as { diagnostics: Array<{ code: string }> };
-  return parsed.diagnostics.filter((each) => each.code.includes('astack')).length;
+  return parsed.diagnostics.filter((each) => each.code.includes('atemplate')).length;
 }
 
 async function noteReachesBob(app: string): Promise<{ leaked: boolean; detail: string }> {
@@ -225,7 +225,7 @@ async function main(): Promise<number> {
   const { values } = parseArgs({
     options: {
       tasks: { type: 'string' },
-      arms: { type: 'string', default: 'plain,pstack,astack' },
+      arms: { type: 'string', default: 'plain,pstack,atemplate' },
       trials: { type: 'string', default: '1' },
       model: { type: 'string', default: 'sonnet' },
       out: { type: 'string' },

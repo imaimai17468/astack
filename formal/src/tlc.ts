@@ -62,7 +62,7 @@ function place(dir: string, source: TlcRun['model']): string {
 }
 
 export function runTlc(run: TlcRun): Promise<TlcResult> {
-  const workDir = mkdtempSync(path.join(tmpdir(), 'astack-formal-'));
+  const workDir = mkdtempSync(path.join(tmpdir(), 'atemplate-formal-'));
   const model = place(workDir, run.model);
   const config = place(workDir, run.config);
   const args = [

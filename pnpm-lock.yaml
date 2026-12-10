@@ -10,10 +10,10 @@ importers:
 
   evals:
     dependencies:
-      '@astack/cli':
+      '@atemplate/cli':
         specifier: workspace:*
         version: link:../packages/cli
-      '@astack/verify':
+      '@atemplate/verify':
         specifier: workspace:*
         version: link:../packages/verify
     devDependencies:
@@ -26,7 +26,7 @@ importers:
 
   packages/cli:
     dependencies:
-      '@astack/verify':
+      '@atemplate/verify':
         specifier: workspace:*
         version: link:../verify
     devDependencies:
@@ -37,7 +37,7 @@ importers:
         specifier: 6.0.3
         version: 6.0.3
 
-  packages/create-astack: {}
+  packages/create-atemplate: {}
 
   packages/oxlint-plugin:
     devDependencies:

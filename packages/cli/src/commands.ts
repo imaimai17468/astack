@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { ParseArgsOptionsConfig } from 'node:util';
 
-import { alive, createFixture, instanceDoctor, launch, loadConfig, readLaunch, runId, stop, VERIFIERS } from '@astack/verify';
+import { alive, createFixture, instanceDoctor, launch, loadConfig, readLaunch, runId, stop, VERIFIERS } from '@atemplate/verify';
 
 import { doctor, failed, formatReport } from './doctor.ts';
 import { quick, type Hook } from './quick.ts';
@@ -23,15 +23,15 @@ export function text(values: Values, key: string, fallback: string): string {
   return typeof value === 'string' ? value : fallback;
 }
 
-const log = (line: string): void => console.error(`[astack] ${line}`);
+const log = (line: string): void => console.error(`[atemplate] ${line}`);
 
 export function evidenceDir(values: Values, app: string): string {
-  return path.resolve(text(values, 'out', path.join(app, '.astack', 'evidence', runId())));
+  return path.resolve(text(values, 'out', path.join(app, '.atemplate', 'evidence', runId())));
 }
 
 export function baseUrl(values: Values, app: string): string {
   const url = text(values, 'url', readLaunch(app)?.url ?? '');
-  if (url === '') throw new Error('URL がわからない。astack launch で立てるか --url で渡す。');
+  if (url === '') throw new Error('URL がわからない。atemplate launch で立てるか --url で渡す。');
   return url;
 }
 
@@ -59,7 +59,7 @@ export const COMMANDS: Record<string, Command> = {
   doctor: {
     summary: '版と構成を確かめ、読むドキュメントの URL を出す',
     help: [
-      '使い方: astack doctor [--app <dir>] [--json]',
+      '使い方: atemplate doctor [--app <dir>] [--json]',
       '',
       'Next.js・React・Node・reactive-state・Upwind・pstack の版と構成を確かめる。',
       '対応していなければ終了コード 1 で止まる。',
@@ -73,11 +73,11 @@ export const COMMANDS: Record<string, Command> = {
     },
   },
   rules: {
-    summary: 'astack/rules の元を Claude Code・Cursor・Codex の場所に書き出す',
+    summary: 'atemplate/rules の元を Claude Code・Cursor・Codex の場所に書き出す',
     help: [
-      '使い方: astack rules [--app <dir>] [--check]',
+      '使い方: atemplate rules [--app <dir>] [--check]',
       '',
-      '.claude/rules/astack-*.md（paths）、.cursor/rules/astack-*.mdc（globs）、AGENTS.md の astack の段を書く。',
+      '.claude/rules/atemplate-*.md（paths）、.cursor/rules/atemplate-*.mdc（globs）、AGENTS.md の atemplate の段を書く。',
       '--check は書かずに古いものを出して終了コード 1 にする。',
     ].join('\n'),
     options: { app: { type: 'string' }, check: { type: 'boolean' } },
@@ -94,9 +94,9 @@ export const COMMANDS: Record<string, Command> = {
   upgrade: {
     summary: '対応表に沿って版を上げ、管理ファイルを 3-way マージで更新する',
     help: [
-      '使い方: astack upgrade [--app <dir>] [--to <astack の ref>] [--local <astack のリポジトリ>]',
+      '使い方: atemplate upgrade [--app <dir>] [--to <atemplate の ref>] [--local <atemplate のリポジトリ>]',
       '',
-      'アプリを作ったときの雛形（astack/manifest.json の astackRef）と上げる先の雛形とアプリの今のファイルを比べる。',
+      'アプリを作ったときの雛形（atemplate/manifest.json の atemplateRef）と上げる先の雛形とアプリの今のファイルを比べる。',
       '直していない管理ファイルは新しい雛形にする。直したものは git merge-file で混ぜ、ぶつかったら印を残して終了コード 1。',
       'package.json は雛形が持つ依存とスクリプトだけをキーごとに更新する。src/ には触らない。',
     ].join('\n'),
@@ -112,7 +112,7 @@ export const COMMANDS: Record<string, Command> = {
   quick: {
     summary: '完了の前に、変えたファイルに関わる速い検査だけを回す（フック用）',
     help: [
-      '使い方: astack quick [--app <dir>] [--hook claude|cursor]',
+      '使い方: atemplate quick [--app <dir>] [--hook claude|cursor]',
       '',
       '型検査、変えたファイルの lint、関わるテスト、コンパイラの --check、ルールの書き出しの古さを見る。',
       '--hook claude は通らなければ終了コード 2 で stderr に出す（Claude Code の Stop フック）。',
@@ -129,16 +129,16 @@ export const COMMANDS: Record<string, Command> = {
   fixture: {
     summary: 'reactive-state の fixture アプリを検証用に作る',
     help: [
-      '使い方: astack fixture <dir> [--ref <commit>]',
+      '使い方: atemplate fixture <dir> [--ref <commit>]',
       '',
       'reactive-state を固定したコミットから取ってきて pack し、fixtures/next-project-todo を動くアプリにする。',
-      '.astack/config.json と .astack/verify.json も書く。取ってきたものは ~/.cache/astack に置く（ASTACK_CACHE で変えられる）。',
+      '.atemplate/config.json と .atemplate/verify.json も書く。取ってきたものは ~/.cache/atemplate に置く（ATEMPLATE_CACHE で変えられる）。',
     ].join('\n'),
     options: { ref: { type: 'string' } },
     run(values, positionals) {
       const dir = positionals[0];
       if (dir === undefined) {
-        console.error('作る場所を渡す: astack fixture <dir>');
+        console.error('作る場所を渡す: atemplate fixture <dir>');
         return 2;
       }
       const ref = values.ref;
@@ -150,11 +150,11 @@ export const COMMANDS: Record<string, Command> = {
   launch: {
     summary: 'reactive dev を検証用に立てて使える状態まで待つ',
     help: [
-      '使い方: astack launch [--app <dir>] [--port 3100] [--fresh]',
+      '使い方: atemplate launch [--app <dir>] [--port 3100] [--fresh]',
       '',
       '使える状態は GET / が 200 を返し authority が動き出したときとする。',
       '--fresh は .data/authority を消して seed からやり直す。',
-      '同じアプリで 2 つは立てない。止めるのは astack cleanup。',
+      '同じアプリで 2 つは立てない。止めるのは atemplate cleanup。',
     ].join('\n'),
     options: { app: { type: 'string' }, port: { type: 'string' }, fresh: { type: 'boolean' } },
     async run(values) {
@@ -168,8 +168,8 @@ export const COMMANDS: Record<string, Command> = {
     },
   },
   cleanup: {
-    summary: 'astack launch が立てたプロセスを止める。証拠は消さない',
-    help: '使い方: astack cleanup [--app <dir>]\n\nlaunch.json の pid のグループだけを止める。名前では止めない。',
+    summary: 'atemplate launch が立てたプロセスを止める。証拠は消さない',
+    help: '使い方: atemplate cleanup [--app <dir>]\n\nlaunch.json の pid のグループだけを止める。名前では止めない。',
     options: { app: { type: 'string' } },
     run(values) {
       const app = text(values, 'app', process.cwd());
@@ -180,7 +180,7 @@ export const COMMANDS: Record<string, Command> = {
   verify: {
     summary: '検証を動かす（doctor / two-users ほか）',
     help: [
-      '使い方: astack verify [<check>] [--app <dir>] [--url <base>] [--out <dir>] [--only <id>] [--base <ref>]',
+      '使い方: atemplate verify [<check>] [--app <dir>] [--url <base>] [--out <dir>] [--only <id>] [--base <ref>]',
       '',
       '<check> を省くと設定にある検証を全部回す。立てたインスタンスが無ければ立てて最後に止める。',
       '',
@@ -188,7 +188,7 @@ export const COMMANDS: Record<string, Command> = {
       '  doctor      立てたインスタンスが検証に使えるかを読むだけで調べる',
       ...Object.entries(VERIFIERS).map(([name, verifier]) => `  ${name.padEnd(11)} ${verifier.summary}`),
       '',
-      '設定はアプリの .astack/verify.json。証拠は --out（既定は .astack/evidence/<時刻>）に残る。',
+      '設定はアプリの .atemplate/verify.json。証拠は --out（既定は .atemplate/evidence/<時刻>）に残る。',
     ].join('\n'),
     options: {
       app: { type: 'string' },
@@ -212,7 +212,7 @@ export const COMMANDS: Record<string, Command> = {
       const names = check === 'all' ? planAll(app, values) : [check];
       const unknown = names.find((name) => VERIFIERS[name] === undefined);
       if (unknown !== undefined) {
-        console.error(`知らない検証: ${unknown}。astack verify --help`);
+        console.error(`知らない検証: ${unknown}。atemplate verify --help`);
         return 2;
       }
       const out = evidenceDir(values, app);
@@ -240,7 +240,7 @@ export const COMMANDS: Record<string, Command> = {
         if (launchedHere) stop(app);
       }
       if (values.json === true) console.log(JSON.stringify(data, null, 2));
-      if (names.length > 1) console.log(`${ok ? 'ok  ' : 'FAIL'} astack verify: ${names.join(', ')}（証拠: ${out}）`);
+      if (names.length > 1) console.log(`${ok ? 'ok  ' : 'FAIL'} atemplate verify: ${names.join(', ')}（証拠: ${out}）`);
       return ok ? 0 : 1;
     },
   },

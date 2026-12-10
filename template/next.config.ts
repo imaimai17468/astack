@@ -1,4 +1,4 @@
-// astack:managed astack upgrade が更新する。直すと astack doctor が知らせる。
+// atemplate:managed atemplate upgrade が更新する。直すと atemplate doctor が知らせる。
 import { createRequire } from "node:module";
 
 import { withReactiveState } from "@arkorlab/reactive-state/next/config";

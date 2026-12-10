@@ -17,7 +17,7 @@ interface Fixture {
 }
 
 function fixture(packages: Record<string, string>, extra: (app: string, home: string) => void = () => {}): Fixture {
-  const root = mkdtempSync(path.join(tmpdir(), 'astack-doctor-'));
+  const root = mkdtempSync(path.join(tmpdir(), 'atemplate-doctor-'));
   const app = path.join(root, 'app');
   const home = path.join(root, 'home');
   write(path.join(app, 'package.json'), { name: 'app', scripts: { dev: 'reactive dev' } });
@@ -44,7 +44,7 @@ function statusOf(report: DoctorReport, id: string): string | undefined {
 
 test('対応している組み合わせは通る', () => {
   const { app, home } = fixture(GOOD, (dir) => {
-    write(path.join(dir, '.astack', 'config.json'), { reactiveStateRef: '68a038d84d5bd34d53fa02a7b06cdea454b86cee' });
+    write(path.join(dir, '.atemplate', 'config.json'), { reactiveStateRef: '68a038d84d5bd34d53fa02a7b06cdea454b86cee' });
   });
   const report = doctor({ app, home, nodeVersion: '24.15.0' });
   assert.equal(failed(report), false, JSON.stringify(report.checks, null, 2));
@@ -115,7 +115,7 @@ test('Upwind 0.5.0 はタグのドキュメントを読む', () => {
 });
 
 test('pstack が無ければ止めて入れ方を出す', () => {
-  const root = mkdtempSync(path.join(tmpdir(), 'astack-doctor-'));
+  const root = mkdtempSync(path.join(tmpdir(), 'atemplate-doctor-'));
   const { app } = fixture(GOOD);
   const report = doctor({ app, home: root, nodeVersion: '24.15.0' });
   const check = report.checks.find((each) => each.id === 'pstack');
@@ -124,7 +124,7 @@ test('pstack が無ければ止めて入れ方を出す', () => {
 });
 
 test('package.json の無い場所では止める', () => {
-  const root = mkdtempSync(path.join(tmpdir(), 'astack-doctor-'));
+  const root = mkdtempSync(path.join(tmpdir(), 'atemplate-doctor-'));
   const report = doctor({ app: root, home: root, nodeVersion: '24.15.0' });
   assert.equal(statusOf(report, 'package'), 'fail');
 });
@@ -134,14 +134,14 @@ test('管理ファイルが直されていれば警告し、無ければ止め�
   const { app, home } = fixture(GOOD, (dir) => {
     write(path.join(dir, 'next.config.ts'), 'export default {};');
     const hash = createHash('sha256').update('export default {};').digest('hex');
-    write(path.join(dir, 'astack', 'manifest.json'), { astackRef: 'abc', files: { 'next.config.ts': hash } });
-    write(path.join(dir, 'astack', 'stack.json'), { reactiveState: { ref: '68a038d84d5bd34d53fa02a7b06cdea454b86cee' } });
-    write(path.join(dir, 'astack', 'vendor', 'reactive-state', '.astack-source.json'), { ref: '68a038d84d5bd34d53fa02a7b06cdea454b86cee' });
+    write(path.join(dir, 'atemplate', 'manifest.json'), { atemplateRef: 'abc', files: { 'next.config.ts': hash } });
+    write(path.join(dir, 'atemplate', 'stack.json'), { reactiveState: { ref: '68a038d84d5bd34d53fa02a7b06cdea454b86cee' } });
+    write(path.join(dir, 'atemplate', 'vendor', 'reactive-state', '.atemplate-source.json'), { ref: '68a038d84d5bd34d53fa02a7b06cdea454b86cee' });
   });
   assert.equal(statusOf(doctor({ app, home, nodeVersion: '24.15.0' }), 'managed'), 'ok');
   assert.equal(statusOf(doctor({ app, home, nodeVersion: '24.15.0' }), 'reactive-state'), 'ok');
   writeFileSync(path.join(app, 'next.config.ts'), 'export default { x: 1 };');
   assert.equal(statusOf(doctor({ app, home, nodeVersion: '24.15.0' }), 'managed'), 'warn');
-  write(path.join(app, 'astack', 'vendor', 'reactive-state', '.astack-source.json'), { ref: 'old' });
+  write(path.join(app, 'atemplate', 'vendor', 'reactive-state', '.atemplate-source.json'), { ref: 'old' });
   assert.equal(statusOf(doctor({ app, home, nodeVersion: '24.15.0' }), 'vendor'), 'fail');
 });

@@ -1,5 +1,5 @@
 /**
- * アプリの .astack/verify.json を読む。形が違えばどこが違うかを言って止まる。
+ * アプリの .atemplate/verify.json を読む。形が違えばどこが違うかを言って止まる。
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -168,7 +168,7 @@ export function parseConfig(json: unknown, file: string): VerifyConfig {
 }
 
 export function configPath(app: string): string {
-  return path.join(path.resolve(app), '.astack', 'verify.json');
+  return path.join(path.resolve(app), '.atemplate', 'verify.json');
 }
 
 export function loadConfig(app: string): VerifyConfig {

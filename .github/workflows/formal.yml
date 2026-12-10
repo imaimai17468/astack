@@ -25,8 +25,8 @@ jobs:
       # tla2tools.jar と reactive-state の checkout を残す。中身は run.ts が sha256 とコミットで固定している。
       - uses: actions/cache@v4
         with:
-          path: ~/.cache/astack-formal
-          key: astack-formal-${{ hashFiles('formal/src/tools.ts', 'formal/src/reactive-state.ts') }}
+          path: ~/.cache/atemplate-formal
+          key: atemplate-formal-${{ hashFiles('formal/src/tools.ts', 'formal/src/reactive-state.ts') }}
       - run: npm ci --prefix formal --no-audit --no-fund
       - run: npm test --prefix formal
       - run: npm run typecheck --prefix formal

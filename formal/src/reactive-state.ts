@@ -1,6 +1,6 @@
 /**
  * 検証が写す reactive-state の版を用意する。
- * --reactive-state か ASTACK_REACTIVE_STATE で手元の checkout を渡せる。
+ * --reactive-state か ATEMPLATE_REACTIVE_STATE で手元の checkout を渡せる。
  * 無ければ固定したコミットをキャッシュに取る。依存は pnpm で入れる。
  */
 import { spawnSync } from 'node:child_process';
@@ -40,7 +40,7 @@ function checkoutAt(root: string): Checkout {
 }
 
 function install(root: string, log: (line: string) => void): void {
-  const marker = path.join(root, 'node_modules', '.astack-formal-installed');
+  const marker = path.join(root, 'node_modules', '.atemplate-formal-installed');
   if (existsSync(marker)) return;
   log(`reactive-state の依存を ${REACTIVE_STATE.pnpm} で入れます。`);
   run('npx', ['-y', REACTIVE_STATE.pnpm, 'install', '--frozen-lockfile'], root);
@@ -49,7 +49,7 @@ function install(root: string, log: (line: string) => void): void {
 
 /** 手元の checkout かキャッシュに取った固定のコミット。 */
 export function ensureReactiveState(given: string | undefined, log: (line: string) => void): Checkout {
-  const local = given ?? process.env['ASTACK_REACTIVE_STATE'];
+  const local = given ?? process.env['ATEMPLATE_REACTIVE_STATE'];
   if (local !== undefined) {
     const checkout = checkoutAt(path.resolve(local));
     if (checkout.commit !== REACTIVE_STATE.commit) {

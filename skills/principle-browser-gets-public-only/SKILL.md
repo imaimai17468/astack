@@ -8,15 +8,15 @@ disable-model-invocation: true
 
 ブラウザが受け取った JS、静的な殻の HTML、フレームの中身は、開発者ツールで誰でも読めます。届いたものは全部公開されたと考えます。
 
-- `'use client'` のファイルからサーバーのモジュールを読みません（`astack/client-imports-server`）。
+- `'use client'` のファイルからサーバーのモジュールを読みません（`atemplate/client-imports-server`）。
 - 権限ヘルパーはブラウザに要る値だけを返します。ユーザーやセッションの丸ごとを返しません。
 - 静的な殻にユーザーごとの値を入れません。殻は CDN から誰にでも同じものが届きます。
 - seed の非公開の値にカナリアの文字列を入れておき、検査で探します。
 
 漏れていないと言うときは次の結果の行を貼ります。
 
-- `astack verify bundle`: ブラウザに配る JS のサーバーのモジュールと秘密
-- `astack verify ppr` と `astack verify arkor`: 静的な殻と配布物のカナリア
-- `astack verify two-users` と `matrix`: 拒否された人の画面と応答
+- `atemplate verify bundle`: ブラウザに配る JS のサーバーのモジュールと秘密
+- `atemplate verify ppr` と `atemplate verify arkor`: 静的な殻と配布物のカナリア
+- `atemplate verify two-users` と `matrix`: 拒否された人の画面と応答
 
 「たぶん漏れていない」は言いません。検査をしていなければ、していないと言います。

@@ -97,7 +97,7 @@ export function probeSource(probe: Probe): string {
     "import { requireProjectAccess } from '@/permissions';",
     "import TodoCommands from '@/components/todo-commands.reactive';",
     '',
-    'export default async function AstackProbe({ projectId }: { projectId: string }) {',
+    'export default async function AtemplateProbe({ projectId }: { projectId: string }) {',
     '  const srvUserQ7 = await requireUser();',
     '  const srvAccessQ7 = await requireProjectAccess(srvUserQ7, projectId);',
     "  const srvRowQ7 = await db.todos.get('t1');",

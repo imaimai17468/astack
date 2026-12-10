@@ -1,0 +1,17 @@
+{
+  "atemplate": {
+    "repo": "imaimai17468/atemplate",
+    "ref": "__ATEMPLATE_REF__",
+    "packages": [
+      "cli",
+      "verify",
+      "oxlint-plugin"
+    ]
+  },
+  "reactiveState": {
+    "repo": "arkorlab/reactive-state",
+    "ref": "68a038d84d5bd34d53fa02a7b06cdea454b86cee",
+    "path": "packages/reactive-state",
+    "contentHash": "sha256:fac8a459187cdf1391d27ebb9b2872ca3dc1f1b4c160cc07f1cf58f91e1a890e"
+  }
+}

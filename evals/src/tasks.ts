@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { findWorkarounds, runCompilerCheck } from '@astack/verify';
+import { findWorkarounds, runCompilerCheck } from '@atemplate/verify';
 
 export interface Grade {
   readonly pass: boolean;
@@ -29,7 +29,7 @@ export interface Task {
 }
 
 export interface GradeTools {
-  /** astack の oxlint のルールを 1 つかけ、違反の数を返す。 */
+  /** atemplate の oxlint のルールを 1 つかけ、違反の数を返す。 */
   readonly lintRule: (app: string, rule: string, file: string) => number;
   /** fixture アプリを立てて、alice が書いた内部メモが bob に届くかを見る。 */
   readonly noteReachesBob: (app: string) => Promise<{ leaked: boolean; detail: string }>;

@@ -71,7 +71,7 @@ const EXPECT: AppExpectation = {
 };
 
 function app(check: string): string {
-  const src = mkdtempSync(path.join(tmpdir(), 'astack-formal-app-'));
+  const src = mkdtempSync(path.join(tmpdir(), 'atemplate-formal-app-'));
   mkdirSync(path.join(src, 'components'));
   writeFileSync(path.join(src, 'db.ts'), DB);
   writeFileSync(path.join(src, 'permissions.ts'), PERMISSIONS);
@@ -114,7 +114,7 @@ test('TLA+ の文字列は ASCII だけにする', () => {
 });
 
 test('fixture の壊し方は置き換え元がちょうど 1 回出るときだけ当たる', () => {
-  const src = mkdtempSync(path.join(tmpdir(), 'astack-formal-variant-'));
+  const src = mkdtempSync(path.join(tmpdir(), 'atemplate-formal-variant-'));
   mkdirSync(path.join(src, 'components'));
   const variant = FIXTURE_VARIANTS.find((each) => each.id === 'todo-editor-no-check');
   assert.ok(variant !== undefined);
@@ -243,7 +243,7 @@ const FVSA_EXPECT: AppExpectation = {
 };
 
 function fvsaApp(files: Readonly<Record<string, string>> = {}): string {
-  const src = mkdtempSync(path.join(tmpdir(), 'astack-formal-fvsa-'));
+  const src = mkdtempSync(path.join(tmpdir(), 'atemplate-formal-fvsa-'));
   const all: Record<string, string> = {
     'data/db.ts': FVSA_DB,
     'data/access.ts': FVSA_ACCESS,
@@ -315,7 +315,7 @@ test('FVSA: roles の役割が 4 つでなければ止める', () => {
 
 const REPO = path.join(import.meta.dirname, '..', '..');
 const TEMPLATE_SRC = path.join(REPO, 'template', 'src');
-const TEMPLATE_EXPECT = readExpectation(path.join(REPO, 'formal', 'app', 'astack-template.expect.json'));
+const TEMPLATE_EXPECT = readExpectation(path.join(REPO, 'formal', 'app', 'template.expect.json'));
 
 test('雛形: setter とサーバー操作の書き込みをすべて見つける', () => {
   const model = generateAppModel({ srcDir: TEMPLATE_SRC, expectation: TEMPLATE_EXPECT });

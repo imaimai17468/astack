@@ -1,18 +1,18 @@
 {
-  "name": "@astack/cli",
+  "name": "@atemplate/cli",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "license": "MIT",
   "engines": { "node": ">=24.15.0" },
-  "bin": { "astack": "./src/cli.ts" },
+  "bin": { "atemplate": "./src/cli.ts" },
   "exports": { ".": "./src/index.ts" },
   "scripts": {
     "test": "node --test 'test/**/*.test.ts'",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@astack/verify": "workspace:*"
+    "@atemplate/verify": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "24.19.5",

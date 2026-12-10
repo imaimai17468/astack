@@ -35,13 +35,13 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# astack: 取ってきた reactive-state と astack の実行部（astack/stack.json から作り直せる）
-/astack/vendor/
-# astack: reactive-state の生成物のうち手元だけのものと、ローカルの authority のデータ
+# atemplate: 取ってきた reactive-state と atemplate の実行部（atemplate/stack.json から作り直せる）
+/atemplate/vendor/
+# atemplate: reactive-state の生成物のうち手元だけのものと、ローカルの authority のデータ
 /.reactive/.input-digest
 /.reactive/.lock
 /.data/
-# astack: 検証の証拠と立てたプロセスの記録
-/.astack/evidence/
-/.astack/run/
-/.astack/oracles.log
+# atemplate: 検証の証拠と立てたプロセスの記録
+/.atemplate/evidence/
+/.atemplate/run/
+/.atemplate/oracles.log

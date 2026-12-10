@@ -1,5 +1,5 @@
-// astack:managed astack upgrade が更新する。直すと astack doctor が知らせる。
-// lint の土台は Ultracite。react-doctor と Tailwind と astack 独自のルールを重ねる。
+// atemplate:managed atemplate upgrade が更新する。直すと atemplate doctor が知らせる。
+// lint の土台は Ultracite。react-doctor と Tailwind と atemplate 独自のルールを重ねる。
 // oxlint は extends の settings を引き継がないので settings はここに書く。
 import { defineConfig } from "oxlint";
 import tailwind from "oxlint-tailwindcss/config";
@@ -19,12 +19,12 @@ export default defineConfig({
     ...(core.ignorePatterns ?? []),
     ".next/**",
     ".reactive/**",
-    "astack/**",
+    "atemplate/**",
     "src/app/api/reactive-state/**",
   ],
   jsPlugins: [
     ...(reactDoctor.jsPlugins ?? []),
-    { name: "astack", specifier: "@astack/oxlint-plugin" },
+    { name: "atemplate", specifier: "@atemplate/oxlint-plugin" },
   ],
   settings: {
     ...jsPluginSettings,
@@ -33,12 +33,12 @@ export default defineConfig({
   rules: {
     // reactive-state のコンパイラはコンポーネントに export default function を要る。書き方を 1 つにそろえる。
     "func-style": "off",
-    "astack/core-no-io": "error",
-    "astack/operation-transaction": "error",
-    "astack/setter-write-check": "error",
-    "astack/client-imports-server": "error",
-    "astack/no-session-in-use-cache": "error",
-    "astack/one-root-per-page": "error",
+    "atemplate/core-no-io": "error",
+    "atemplate/operation-transaction": "error",
+    "atemplate/setter-write-check": "error",
+    "atemplate/client-imports-server": "error",
+    "atemplate/no-session-in-use-cache": "error",
+    "atemplate/one-root-per-page": "error",
   },
   overrides: [
     {
