@@ -1,6 +1,7 @@
 import type { VerifyConfig } from './config.ts';
 import path from 'node:path';
 
+import { arkorDir, checkIntegrity, checkRoutes, expectedRoutes, formatArkor, loadBundle, needlesFrom, routeKinds, scanShells, scanStaticFiles } from './arkor.ts';
 import { evidence } from './browser.ts';
 import { buildWithSourceMaps, formatBundle, loadRules, scanStatic } from './bundle.ts';
 import { formatLimits, runLimits } from './limits.ts';
@@ -79,6 +80,36 @@ export const VERIFIERS: Record<string, Verifier> = {
       const result = checkRefusals(context.app, base);
       evidence(path.join(context.out, 'refusals')).json('result.json', result);
       return { ok: result.ok, text: formatRefusals(result, context.docsBase), data: result };
+    },
+  },
+  ppr: {
+    summary: 'ルートごとの静的な殻か動的かの期待をビルド結果と比べ、静的な殻のカナリアを調べる',
+    async run(context) {
+      const config = context.config();
+      const log = (line: string): void => console.error(`[astack] ${line}`);
+      const dir = arkorDir(context.app, typeof context.options.dir === 'string' ? context.options.dir : undefined, log);
+      const bundle = loadBundle(dir);
+      const expected = expectedRoutes(config.raw);
+      const needles = needlesFrom(config.raw, loadRules(config.raw), context.app);
+      const findings = [...checkRoutes(bundle, expected), ...scanShells(bundle, dir, needles)];
+      const result = { ok: findings.length === 0 && Object.keys(expected).length > 0, findings, dir, routes: Object.fromEntries(routeKinds(bundle)) };
+      evidence(path.join(context.out, 'ppr')).json('result.json', result);
+      const text = Object.keys(expected).length === 0 ? `${formatArkor('ppr', result)}\n  routes の期待が無い。.astack/verify.json に書く。` : formatArkor('ppr', result);
+      return { ok: result.ok, text, data: result };
+    },
+  },
+  arkor: {
+    summary: '.arkor/ の blob がそろいハッシュが合い、配るファイルに秘密とカナリアとソースマップが無いかを調べる',
+    async run(context) {
+      const config = context.config();
+      const log = (line: string): void => console.error(`[astack] ${line}`);
+      const dir = arkorDir(context.app, typeof context.options.dir === 'string' ? context.options.dir : undefined, log);
+      const bundle = loadBundle(dir);
+      const needles = needlesFrom(config.raw, loadRules(config.raw), context.app);
+      const findings = [...checkIntegrity(bundle, dir), ...scanShells(bundle, dir, needles), ...scanStaticFiles(bundle, dir, needles)];
+      const result = { ok: findings.length === 0, findings, dir, routes: {} };
+      evidence(path.join(context.out, 'arkor')).json('result.json', result);
+      return { ok: result.ok, text: formatArkor('arkor', result), data: result };
     },
   },
 };

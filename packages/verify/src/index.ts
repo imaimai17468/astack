@@ -10,3 +10,4 @@ export * from './replay.ts';
 export * from './support.ts';
 export * from './two-users.ts';
 export * from './verifiers.ts';
+export * from './arkor.ts';

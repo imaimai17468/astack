@@ -45,10 +45,12 @@ function isGitRepo(app: string): boolean {
 export function planAll(app: string, values: Values): string[] {
   const raw = loadConfig(app).raw;
   const plan = ['refusals', 'bundle'];
+  if (raw.routes !== undefined) plan.push('ppr');
+  if (existsSync(path.join(app, 'node_modules', '@stayingupwind', 'adapter'))) plan.push('arkor');
   if (Array.isArray(raw.twoUsers) && raw.twoUsers.length > 0) plan.push('two-users');
   if (Array.isArray(raw.matrix) && raw.matrix.length > 0) plan.push('matrix');
   if (Array.isArray(raw.limits) && raw.limits.length > 0) plan.push('limits');
-  if (values['skip-build'] === true) return plan.filter((name) => name !== 'bundle');
+  if (values['skip-build'] === true) return plan.filter((name) => !['bundle', 'ppr', 'arkor'].includes(name));
   return plan;
 }
 

@@ -149,5 +149,13 @@
     "secrets": [
       "ASTACK_CANARY_"
     ]
-  }
+  },
+  "routes": {
+    "/": "static",
+    "/projects/[projectId]": "partial",
+    "/api/reactive-state/[...path]": "dynamic"
+  },
+  "canaries": [
+    "ASTACK_CANARY_"
+  ]
 }
