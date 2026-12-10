@@ -1,6 +1,6 @@
 ---
 name: astack-formal
-description: reactive-state と Upwind の 5 つの約束を TLA+ と本物のコンパイラで確かめる。約束は楽観的更新の収束と権限の取り消しと ROW_CHANGED の再試行とデプロイとロールバックとコンパイラ。アプリの権限チェックからアプリ用のモデルも作る。/astack-formal と呼ばれたときに使う。被覆の記録にあるコードや .reactive.tsx の権限チェックを変えたときにも使う。
+description: reactive-state と Upwind の 5 つの約束を TLA+ と本物のコンパイラで確かめる。約束は楽観的更新の収束と権限の取り消しと ROW_CHANGED の再試行とデプロイとロールバックとコンパイラ。アプリの権限チェックと domain の権限の関数からアプリ用のモデルも作る。/astack-formal と呼ばれたときに使う。被覆の記録にあるコードや .reactive.tsx の権限チェックや domain/authz.ts を変えたときにも使う。
 disable-model-invocation: true
 ---
 
@@ -19,7 +19,7 @@ pstack の create-formal-verification-skill と maintain-formal-verification-ski
 | ROW_CHANGED の 3 回の試し直しで二重に反映されず黙って失われない | `../../formal/models/RowChangedRetry.tla` | `NoDoubleApply` `NoSilentLoss` `NoLostUpdate` |
 | 新旧の版の部品が 1 つのリクエストに混ざらない | `../../formal/models/DeployRollback.tla` | `OneDeploymentPerRequest` |
 | サーバーの値に依存する式がブラウザ側に残らない | 本物のコンパイラを fast-check で試す | `CompilerNoServerValues` |
-| 外されたメンバーは書けない (アプリごと) | 生成したモデル `AppPermissions` | `WritesFollowRule` `RemovedMemberCannotWrite` |
+| 外されたメンバーは書けない (アプリごと) | 生成したモデル `AppPermissions` | `WritesFollowRule` `RemovedMemberCannotWrite` `OwnerOnlyWrites` `DomainMatchesTable` |
 
 性質が破れたときの害を一文ずつ書きます。
 
@@ -32,7 +32,10 @@ pstack の create-formal-verification-skill と maintain-formal-verification-ski
 - `NoLostUpdate`: ほかの書き手の変更を上書きする。その変更が消える。
 - `OneDeploymentPerRequest`: 新旧の部品が混ざる。シェルと続きが合わない画面ができる。古いページの書き込みが別の build に入る。
 - `CompilerNoServerValues`: サーバー部の値がブラウザ向けの JS に残る。権限で隠した値が配られる。
-- `WritesFollowRule` と `RemovedMemberCannotWrite`: 読む権限しか確かめない setter が通る。読める人が皆書ける。
+- `WritesFollowRule`: 期待が許さない書き込みが通る。読むだけのメンバーや編集権限を外されたメンバーが書ける。
+- `RemovedMemberCannotWrite`: 範囲の持ち主でもメンバーでもない人の書き込みが通る。外されたメンバーや部外者が書ける。
+- `OwnerOnlyWrites`: 持ち主だけができる書き込み (非公開のメモやメンバーの権限) をほかの人が通す。
+- `DomainMatchesTable`: domain の権限の関数が役割の表と違う判断を返す。画面やサーバー操作がその関数を使うと違う人に見せるか書かせる。
 
 ## いつ使うか
 
@@ -40,6 +43,7 @@ pstack の create-formal-verification-skill と maintain-formal-verification-ski
 
 - 下の「被覆の記録」にあるファイルや関数を変えた。reactive-state か Upwind の版を上げた。
 - アプリの `.reactive.tsx` のサーバー部か setter を変えた。権限ヘルパーのモジュールか `db.ts` を変えた。
+- create-astack のアプリの `domain/` の権限の関数か `features/*/*.authz.ts` か `data/access.ts` か `'use server'` のサーバー操作を変えた。
 - `formal/` の下を変えた。
 
 ## 走らせ方
@@ -58,11 +62,22 @@ node formal/run.ts --list                     # 一覧と期待
 - `tla2tools.jar` v1.7.4: sha256 `936a2620…0e88` を確かめます。合わなければ止まります。
 - reactive-state 68a038d: アプリ用のモデルとコンパイラの検査に使います。固定したコミットを取って `npx -y pnpm@12.16.1 install --frozen-lockfile` を動かします。手元の checkout は `--reactive-state <dir>` か `ASTACK_REACTIVE_STATE` で渡せます。
 
+既定の `node formal/run.ts` は create-astack の雛形 (`template/src`) と reactive-state の fixture の両方をアプリ用のモデルで確かめます。雛形の期待は `../../formal/app/astack-template.expect.json` です。
+
 アプリを確かめるときはアプリの `src` と期待の表を渡します。
 
 ```sh
 node formal/run.ts --app <アプリの src> --expect <アプリの expect.json>
 ```
+
+create-astack で作ったアプリでは期待をアプリの `.astack/formal.expect.json` に置きます。`.astack/verify.json` の隣です。最初は雛形の期待を写します。表やメンバーの持ち方を変えたらそれに合わせます。astack の checkout の場所を `<astack>` と書きます。アプリのルートで動かします。
+
+```sh
+cp <astack>/formal/app/astack-template.expect.json .astack/formal.expect.json   # 最初の 1 回
+node <astack>/formal/run.ts --app src --expect .astack/formal.expect.json
+```
+
+`--app` を渡すと雛形と fixture とコンパイラの検査は動かしません。手で書いた TLA+ のモデルは動きます。アプリだけを見るときは `--only AppPermissions` を足します。
 
 ## 結果の読み方
 
@@ -97,35 +112,107 @@ node formal/run.ts --app <アプリの src> --expect <アプリの expect.json>
 - コードで 1 つの不可分な手順はモデルでも 1 つの action にします。手順が増えたら action を分けます。
 - 性質を変えるのは約束そのものが意図して変わったときだけです。変更の根拠 (コミットか文書かテスト) を書きます。
 - 新しい性質には壊した版の cfg を必ず足します。`npm test` がこれを確かめます。違反を期待する cfg にはその性質だけを `INVARIANT` に書きます。
-- 生成器は訳せない形に出会うとファイルと行を添えて止まります。推測では訳しません。訳せる形を増やすときは `../../formal/src/app-model/translate.ts` に足します。`../../formal/test/app-model.test.ts` に例も足します。アプリのソースを読むのは `../../formal/src/app-model/extract.ts` だけです。別の読み方 (例: `domain/` の純粋な権限の関数) はそこに足します。
-- fixture や reactive-state の文が変わると壊し方が当たらず `違う` になります。壊し方を今のコードに合わせます。壊し方は `../../formal/src/app-model/fixture-variants.ts` と `../../formal/src/compiler/property.ts` の `brokenCompilerCopy` にあります。
+- 生成器は訳せない形に出会うとファイルと行を添えて止まります。推測では訳しません。訳せる形を増やすときは `../../formal/src/app-model/translate.ts` に足します。`../../formal/test/app-model.test.ts` に訳す例と断る例を足します。下の「訳せる TypeScript」も直します。アプリのソースを読むのは `../../formal/src/app-model/extract.ts` だけです。別の読み方はそこに足します。
+- fixture や雛形や reactive-state の文が変わると壊し方が当たらず `違う` になります。壊し方を今のコードに合わせます。壊し方は `../../formal/src/app-model/fixture-variants.ts` と `../../formal/src/app-model/template-variants.ts` と `../../formal/src/compiler/property.ts` の `brokenCompilerCopy` にあります。雛形の壊し方が当たることは `npm test` も確かめます。
 - 直した後で壊した版が今も破れることを確かめます。通るだけの検査は何も証明しません。
 
 ## アプリ用のモデル
 
-`../../formal/src/app-model/generate.ts` はアプリの次のものを読みます。
+`../../formal/src/app-model/generate.ts` はアプリの次のものを読みます。アプリのソースを読むのは `../../formal/src/app-model/extract.ts` だけです。
 
 - `db.ts` の `database()`: 表とフィールドの型と seed の行です。seed がモデルの最初の状態になります。
-- 権限ヘルパーのモジュール: 関数ごとに TLA+ の演算子に訳します。
 - `*.reactive.tsx`: 最初の `useReactiveState` かフックの呼び出しの前までをサーバー部として訳します。setter を使う `useReactiveState(ref.field)` を書き込みとして数えます。`FieldRef` の引数を setter 付きで束ねるカスタムフック (例: `useEstimate`) の呼び出しも書き込みとして数えます。
+- 関数: サーバー部が呼ぶ関数を import からたどります。`@/` と相対パスの import だけをたどります。async の関数 (権限ヘルパーや `loadProjectContext`) は `forbidden()` で断る演算子 `H_` に訳します。async でない関数 (domain の純粋関数) は値を返す演算子 `F_` に訳します。呼ぶ側の引数の型ごとに訳します。
+- `'use server'` で始まるファイル: 役割の表の期待のときだけ読みます。export された async 関数をサーバー操作とみなします。最後の文の `await db.<表>.insert/update/delete(...)` を書き込みとして数えます。その前の文を権限の確認として訳します。`await db.transaction(async () => { ... })` の 1 文で包んであればその中を読みます。
 
 モデルの環境はサーバー部が読む表の行を消します。条件で読む真偽値も切り替えます。これでメンバーを外すことと編集権限を外すことを表します。書き込みはどの利用者がどの props で書いても扱います。authority の再生と同じくサーバー部が今の状態で通れば書き込みが通ります。
 
-期待の表 (`expect.json`) はアプリごとに書きます。fixture の例は `../../formal/app/next-project-todo.expect.json` です。
+### 訳せる TypeScript
+
+訳せる形はこれだけです。ほかの形に出会うと `UnsupportedError` で止まります。メッセージにはファイルと行と形の名前 (TypeScript の `SyntaxKind`) が入ります。推測では訳しません。
+
+async の関数とサーバー部で訳す文:
+
+- `const x = await requireUser()`
+- `const x = await 関数(...)` と `await 関数(...)`
+- `const x = db.<表>.ref(id)` と `const x = 式`
+- `const [x] = await db.<表>.findMany(...)`
+- `if (条件) forbidden()` と `if (条件) return 式` と `return 式`
+
+純粋関数で訳す文:
+
+- `const x = 式`
+- then の枝で必ず return する `if` とその `else`
+- `return 式`
+
+訳す式:
+
+- 名前と文字列と数と真偽値と `null` と `undefined`
+- `!` `&&` `||` `===` `!==` `==` `!=` と三項演算子
+- `a.b` と `a?.b` と `[0]` とオブジェクトの literal
+- 純粋関数の呼び出し
+- `await db.<表>.get(id)` と `await db.<表>.findMany({ where })`
+
+断る形の例: `switch` `for` `while` `try`。`let` と `var`。アロー関数や値として export した関数。再帰。既定値や残りの引数。オブジェクトの分割代入。`[0]` 以外の添字。`<` などの比べ。式の中の `await` 付きの関数の呼び出し。
+
+関数の引数の型は書かれた注釈ではなく呼ぶ側の値から決めます。User は `id` だけを持つ値です。
+
+### 期待の書き方
+
+期待 (`expect.json`) はアプリごとに書きます。書き方は 2 つです。
+
+ヘルパーの期待は表ごとに書き込みに要るはずの権限ヘルパーを名前で指します。fixture の例は `../../formal/app/next-project-todo.expect.json` です。
+
+役割の表の期待は持ち主 (`owner`) と書けるメンバー (`editor`) と読むだけのメンバー (`reader`) とそれ以外 (`none`) ができることを書きます。create-astack の雛形の例は `../../formal/app/astack-template.expect.json` です。
 
 | 項目 | 意味 |
 | -- | -- |
-| `permissions` | 権限ヘルパーのモジュール (src からのパス) |
+| `database` | `db.ts` (src からのパス) |
+| `outsider` | どの表にも出てこない利用者の名前。雛形では `.astack/verify.json` に合わせて carol |
 | `scope.owner` | 範囲の持ち主を持つ表とフィールド |
-| `scope.member` | メンバーの表と利用者のフィールドと範囲のフィールド |
+| `scope.member` | メンバーの表と利用者のフィールドと範囲のフィールド。役割の表では `flag` (真なら editor) も書く |
 | `scope.of` | 行がどの範囲に属するかを示すフィールド (表ごと) |
-| `writes` | 書き込みに要るはずのヘルパーとその引数に渡す行のフィールド (表ごと) |
+| `permissions` | ヘルパーの期待: ヘルパーを探すモジュール (src からのパス) |
+| `writes` | ヘルパーの期待: 表ごとのヘルパーと引数に渡す行のフィールド。役割の表: 表ごとに要る行い (例: `edit`) |
+| `roles` | 役割の表: 役割ごとに行い (例: `read` `edit` `manage`) ができるか |
+| `domain` と `decisions` | 役割の表: 行いごとに domain の関数で書いた判断の式。式では `actor` と `project` と `membership` を使える |
+
+役割の表の期待では 4 つの性質を確かめます。
+
+- `WritesFollowRule`: 通った書き込みの書き手の今の役割が表のその行いを許す。役割は表の行から直に決める。domain の関数は使わない。
+- `RemovedMemberCannotWrite`: 通った書き込みの書き手はその範囲の持ち主かメンバーである。
+- `OwnerOnlyWrites`: 持ち主だけが許される行い (雛形では `manage`) の書き込みは持ち主だけが通す。
+- `DomainMatchesTable`: どの状態でもどの利用者とどの範囲でも `decisions` の判断が表と同じ。oracle のテストと同じ関数と同じ表を使う。
+
+ヘルパーの期待では `WritesFollowRule` と `RemovedMemberCannotWrite` だけを確かめます。`WritesFollowRule` は書き込みが期待のヘルパーも通ることです。
+
+雛形では書き込みを 6 つ見つけます。
+
+- TodoEditor の `todos.title` と `todos.done`
+- MemberEditor の `memberships.canEdit`
+- ProjectNote の `projects.note`
+- サーバー操作 `createTodo` (insert) と `deleteTodo` (delete)
+
+雛形では次を確かめています。
+
+- 元の雛形は通ります (7776 状態)。
+- `todo-editor-read-check` は TodoEditor が `assertCanReadTodo` しか呼ばない版です。`WritesFollowRule` が破れます。反例は 1 手です。p2 を読むだけの alice が t3 の title を書けます。
+- `guard-can-read-for-edit` は `requireProjectAccess` が `canEdit` を `canReadProject` で決める版です。`WritesFollowRule` が破れます。反例は上と同じ 1 手です。
+- `project-access-any-member-writes` は `projectAccess` がメンバーなら誰にも `write` を返す版です。`WritesFollowRule` が破れます。反例は上と同じ 1 手です。
+- `can-read-anyone` は `canReadProject` がいつも true を返す版です。`DomainMatchesTable` が最初の状態で破れます。carol が p1 を読めると判断されます。書き込みは `canEditProject` が止めるのでほかの性質では見つかりません。
+- `note-edit-check` は ProjectNote が `assertCanEditProject` で確かめる版です。`OwnerOnlyWrites` が破れます。反例は 1 手です。p1 の書けるメンバーの bob が p1 の非公開のメモを書けます。
+- `membership-other-project` は `assertCanManageMembership` がメンバーシップのプロジェクトを確かめない版です。`WritesFollowRule` が破れます。反例は 1 手です。p2 の持ち主の bob が p2 を渡して p1-bob の canEdit を書けます。自分の権限を変えられます。
+- `delete-todo-other-project` は `deleteTodo` が todo のプロジェクトを確かめない版です。`WritesFollowRule` が破れます。反例は 1 手です。p1 の持ち主の alice が p1 を渡して p2 の t3 を消せます。
+- `todo-editor-no-check` は TodoEditor が利用者しか確かめない版です。`RemovedMemberCannotWrite` が破れます。反例は 1 手です。どのプロジェクトのメンバーでもない carol が t1 の title を書けます。
+- `missing-membership-can-edit` は `loadProjectContext` がメンバーシップの無い人を書けるメンバーとして返す版です。`RemovedMemberCannotWrite` が破れます。反例は上と同じ 1 手です。
 
 fixture では次を確かめています。
 
 - 元の fixture は通ります (2736 状態)。
-- `todo-editor-read-check` は TodoEditor が `assertCanReadTodo` しか呼ばない版です。`WritesFollowRule` が破れます。反例は 3 手です。alice が MemberEditor で p1-bob の canEdit に書きます。次に bob の canEdit が false になります。それでも bob は t1 の title を書けます。
+- `todo-editor-read-check` は TodoEditor が `assertCanReadTodo` しか呼ばない版です。`WritesFollowRule` が破れます。反例は 2 手です。bob の canEdit が false になります。それでも bob は t1 の title を書けます。
 - `todo-editor-no-check` は TodoEditor が利用者しか確かめない版です。`RemovedMemberCannotWrite` が破れます。反例は 1 手です。どのプロジェクトのメンバーでもない outsider が t1 の title を書けます。
+
+アプリ用のモデルは TLC の worker を 1 つで動かします。幅優先の順が決まるので反例は最短になります。
 
 ## コンパイラの性質
 
@@ -148,7 +235,7 @@ fixture では次を確かめています。
 | Revocation | メンバー 1 人と持ち主 1 人。データの変更 2 回。書き込み 2 回。描画は 1 ステップで読むとみなす (external の表でも)。セッションの終了は扱わない。 |
 | RowChangedRetry | 1 つの apply (+1)。送信 3 回。ほかの書き手の +10 が 3 回。行の削除は扱わない。時間切れと停止を起こすのは `_faults` と `_finding` だけ。 |
 | DeployRollback | デプロイ A と B。B をデプロイしてから A へロールバックする。リクエスト 2 本。keep は 0 と 1。Cloudflare が 1 つのリクエストを 1 つの edge の版で動かすことは前提とする。reactive-state の呼び出しではページの build と authority の build だけを部品として数える。 |
-| AppPermissions | seed の行から始める。環境は行を消すことと真偽値を切り替えることだけ。文字列のフィールド (ownerId や projectId) は変えない。親コンポーネントのサーバー部は数えない。authority は親も再生するのでここでの判定は厳しめになる。読み取りの権限は確かめない。 |
+| AppPermissions | seed の行から始める。環境は行を消すことと真偽値を切り替えることだけ。文字列のフィールド (ownerId や projectId) は変えない。行を足さない。props とサーバー操作の引数は seed の id から選ぶ。親コンポーネントのサーバー部は数えない。authority は親も再生するのでここでの判定は厳しめになる。サーバー操作の権限の確認と書き込みは 1 つの手順とみなす (`db.transaction` の中)。サーバー操作の書き込みは状態を変えない。行を消すことは環境が表す。読み取りの権限は書き込みの経路では確かめない。`DomainMatchesTable` が domain の関数の読む判断を表と比べる。 |
 | コンパイラ | 上に書いた置き場所と包み方の組み合わせだけ。拒否された部品は数えるが中身は確かめない。 |
 
 確かめていないもの:
@@ -252,6 +339,17 @@ AppPermissions (reactive-state):
 - `docs/concepts/authorization.md` の「Writes: the replay」が述べる再生
 - `authority/replay.ts`: `replayPath`
 - `fixtures/next-project-todo/src`: `permissions.ts` `db.ts` `components/*.reactive.tsx` `hooks/use-estimate.ts`
+
+AppPermissions (このリポジトリの `template/src`):
+
+- `domain/authz.ts`: `projectAccess` `canReadProject` `canEditProject` `canManageProject` `belongsTo`
+- `domain/authz.oracle.test.ts`: `TABLE` (期待の `roles` と同じことを `npm test` が確かめる)
+- `data/access.ts`: `loadProjectContext`
+- `data/db.ts`: 表と seed
+- `data/todos.operations.ts`: `assertCanEdit` `createTodo` `deleteTodo`
+- `features/todos/todos.authz.ts` と `features/members/members.authz.ts` と `features/settings/settings.authz.ts`
+- `features/todos/todo-editor.reactive.tsx` と `features/members/member-editor.reactive.tsx` と `features/settings/project-note.reactive.tsx`
+- `.astack/verify.json`: `matrix` の利用者と期待 (期待の `outsider` の carol と役割の表がこれに合う)
 
 ## 同期コミット
 
