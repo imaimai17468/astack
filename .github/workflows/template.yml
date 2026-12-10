@@ -33,7 +33,26 @@ jobs:
       - working-directory: ${{ env.APP }}
         run: pnpm astack doctor
       - working-directory: ${{ env.APP }}
-        run: pnpm typecheck && pnpm test
+        run: pnpm check
+      - name: "壊した版で落ちる（lint: 権限チェックを transaction の外へ）"
+        working-directory: ${{ env.APP }}
+        run: |
+          cp src/data/todos.operations.ts /tmp/ops.ts
+          perl -0pi -e 's/  await db\.transaction\(async \(\) => \{\n    await assertCanEdit\(projectId\);\n/  await assertCanEdit(projectId);\n  await db.transaction(async () => {\n/' src/data/todos.operations.ts
+          if pnpm lint; then echo "壊した版で通ってしまった"; exit 1; fi
+          cp /tmp/ops.ts src/data/todos.operations.ts
+      - name: "壊した版で落ちる（fallow: 機能から別の機能を読み込む）"
+        working-directory: ${{ env.APP }}
+        run: |
+          printf "import { assertOwnsProject } from '@/features/settings/settings.authz';\nexport const leak = assertOwnsProject;\n" > src/features/todos/cross.ts
+          if pnpm fallow; then echo "壊した版で通ってしまった"; exit 1; fi
+          rm src/features/todos/cross.ts
+      - name: "壊した版で落ちる（mutation: テストを消す）"
+        working-directory: ${{ env.APP }}
+        run: |
+          mv src/domain/authz.test.ts /tmp/authz.test.ts
+          if pnpm mutation; then echo "壊した版で通ってしまった"; exit 1; fi
+          mv /tmp/authz.test.ts src/domain/authz.test.ts
       - working-directory: ${{ env.APP }}
         run: pnpm build
       - working-directory: ${{ env.APP }}

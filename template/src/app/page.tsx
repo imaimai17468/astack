@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from "next/link";
 
 /** 静的な殻。ユーザーごとの値を読まない。 */
 export default function Home() {

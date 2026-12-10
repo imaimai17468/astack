@@ -15,6 +15,8 @@ astack は Arkor の reactive-state と Upwind で作るアプリ向けのスキ
 - `skills/<name>/SKILL.md`: スキルです。frontmatter に `name` と `description` が要ります。
 - `skills/<name>/agents/openai.yaml`: Codex 用です。`tools/codex-policy.ts` が書きます。手で直しません。
 - `packages/cli`: CLI `astack`（doctor・verify・upgrade）です。`packages/verify`: 検証器です。どちらも Node 24.15 以上で TS をそのまま動かします。node_modules の下では Node が TS を動かさないので、アプリには `astack/vendor/` に置いて `link:` でつなぎます。
+- `packages/oxlint-plugin`: astack 独自の oxlint のルールです。`packages/create-astack`: アプリを書き出す CLI です。依存の無い JS です。
+- `template/`: アプリの雛形です。管理ファイルは `template/astack/managed.json` に並べます。
 - `formal/`: TLA+ のモデルと形式検証です。
 - `tools/`: このリポジトリの検査です。
 - `evals/`: 効果の計測です。プラグインには入りません。
