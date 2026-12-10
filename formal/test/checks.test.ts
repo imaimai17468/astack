@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 import { discoverModelChecks, invariantsOf, parseExpectation } from '../src/checks.ts';
 
-const MODELS = path.resolve(import.meta.dirname, '../../models');
+const MODELS = path.resolve(import.meta.dirname, '../models');
 const checks = discoverModelChecks(MODELS);
 
 test('期待の行を読む。読めない行は止める', () => {

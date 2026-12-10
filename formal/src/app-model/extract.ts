@@ -4,6 +4,8 @@
  * - 権限ヘルパーのモジュール: export された async 関数
  * - *.reactive.tsx: サーバー部 (最初の useReactiveState かフックの呼び出しの前まで) と使われる setter
  * - カスタムフック: FieldRef の引数を setter 付きで束ねるもの
+ * アプリのソースを読むのはこのモジュールだけにする。別の読み方 (例: domain/ の純粋な権限の関数) は
+ * ここに並べて足し、generate.ts は読んだ結果だけを使う。
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';

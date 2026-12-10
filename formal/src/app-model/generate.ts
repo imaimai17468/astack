@@ -11,7 +11,7 @@
  *   WritesFollowRule: 通った書き込みは期待の表 (expect.json の writes) のヘルパーも通る。
  *   RemovedMemberCannotWrite: 通った書き込みの書き手はその範囲の持ち主かメンバーである。
  *
- * 使い方: node src/app-model/generate.ts --src <アプリの src> --expect <expect.json> [--out <dir>] [--only <性質>]
+ * 使い方: node formal/src/app-model/generate.ts --src <アプリの src> --expect <expect.json> [--out <dir>] [--only <性質>]
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -291,7 +291,7 @@ function main(): number {
     },
   });
   if (values.src === undefined || values.expect === undefined) {
-    console.error('使い方: node src/app-model/generate.ts --src <アプリの src> --expect <expect.json> [--out <dir>]');
+    console.error('使い方: node formal/src/app-model/generate.ts --src <アプリの src> --expect <expect.json> [--out <dir>]');
     return 2;
   }
   try {

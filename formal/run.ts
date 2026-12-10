@@ -1,11 +1,11 @@
 /**
  * astack-formal の検証をまとめて動かす。期待と違う結果が 1 つでもあれば 1 で終わる。
  *
- *   node run.ts                         すべて
- *   node run.ts --only RowChanged       名前に RowChanged を含む検査だけ
- *   node run.ts --app <src> --expect <expect.json>
+ *   node formal/run.ts                         すべて
+ *   node formal/run.ts --only RowChanged       名前に RowChanged を含む検査だけ
+ *   node formal/run.ts --app <src> --expect <expect.json>
  *                                       アプリ用のモデルを作って確かめる (fixture の代わりに)
- *   node run.ts --list                  検査の一覧
+ *   node formal/run.ts --list                  検査の一覧
  *
  * 順番: 道具 (Java と tla2tools.jar) -> TLA+ のモデル -> アプリ用のモデル -> コンパイラの性質。
  * 破れた検査の反例は作業ディレクトリに残す。パスを出すので /statechart で読む。
@@ -23,9 +23,9 @@ import { ensureReactiveState } from './src/reactive-state.ts';
 import { runTlc, type TlcResult } from './src/tlc.ts';
 import { ensureJava, ensureTlaTools } from './src/tools.ts';
 
-const SKILL = path.resolve(import.meta.dirname, '..');
-const MODELS = path.join(SKILL, 'models');
-const FIXTURE_EXPECT = path.join(SKILL, 'app', 'next-project-todo.expect.json');
+const ROOT = import.meta.dirname;
+const MODELS = path.join(ROOT, 'models');
+const FIXTURE_EXPECT = path.join(ROOT, 'app', 'next-project-todo.expect.json');
 
 interface Outcome {
   readonly id: string;
