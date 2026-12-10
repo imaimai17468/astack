@@ -28,6 +28,7 @@ jobs:
         run: git clone --depth 1 https://github.com/backnotprop/pstack.git ~/.agents/skills/pstack
       - name: create-astack で作る
         run: node packages/create-astack/index.mjs "$APP" --local .
+      - run: sudo apt-get update
       - run: node "$APP/node_modules/playwright-core/cli.js" install --with-deps chromium
       - working-directory: ${{ env.APP }}
         run: pnpm astack doctor
