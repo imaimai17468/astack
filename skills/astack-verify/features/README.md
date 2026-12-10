@@ -6,7 +6,7 @@
 
 - アプリを `astack launch --fresh` で立てます。seed の状態から始めます。
 - `astack verify doctor` が通ったインスタンスだけを相手にします。
-- 期待は `<アプリ>/.astack/verify.json` に書きます。fixture の例は `../astack-mode/scripts/fixture/verify.json`（スキルのフォルダからの相対） にあります。
+- 期待は `<アプリ>/.astack/verify.json` に書きます。fixture の例は astack のリポジトリの `packages/verify/fixture/verify.json` にあります。
 
 ## 動かし方の決まり
 

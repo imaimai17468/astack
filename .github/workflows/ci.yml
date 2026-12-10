@@ -19,16 +19,15 @@ jobs:
       - run: node tools/check-skills.ts
       - run: node tools/codex-policy.ts --check
 
-  toolkit:
+  packages:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: skills/astack-mode/scripts
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24.15.0
-      - run: npm ci --no-audit --no-fund
-      - run: npm run typecheck
-      - run: npm test
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test

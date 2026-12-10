@@ -14,7 +14,8 @@ astack は Arkor の reactive-state と Upwind で作るアプリ向けのスキ
 
 - `skills/<name>/SKILL.md`: スキルです。frontmatter に `name` と `description` が要ります。
 - `skills/<name>/agents/openai.yaml`: Codex 用です。`tools/codex-policy.ts` が書きます。手で直しません。
-- `skills/astack-mode/scripts/`: 全スキルが使う CLI `astack` です。Node 24.15 以上で TS をそのまま動かします。
+- `packages/cli`: CLI `astack`（doctor・verify・upgrade）です。`packages/verify`: 検証器です。どちらも Node 24.15 以上で TS をそのまま動かします。node_modules の下では Node が TS を動かさないので、アプリには `astack/vendor/` に置いて `link:` でつなぎます。
+- `formal/`: TLA+ のモデルと形式検証です。
 - `tools/`: このリポジトリの検査です。
 - `evals/`: 効果の計測です。プラグインには入りません。
 
@@ -22,7 +23,9 @@ astack は Arkor の reactive-state と Upwind で作るアプリ向けのスキ
 
 ```sh
 node tools/check-skills.ts        # frontmatter とリンクと openai.yaml
-cd skills/astack-mode/scripts && npm test
+pnpm install
+pnpm typecheck && pnpm test
+pnpm astack <command> --app <アプリ>   # リポジトリから CLI を動かす
 ```
 
 検査を足すときは、壊した入力で落ちることをテストで見せます。

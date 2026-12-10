@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 pstack の create-verification-skill の形に合わせた検証です。アプリごとの期待はアプリの `.astack/verify.json` に書きます。各検証の手順は [features/README.md](features/README.md) にあります。
 
-CLI は `../astack-mode/scripts/astack` です。以下では `astack` と書きます。最初の実行で依存を入れます。Chromium が無ければ入れ方を出して止まります。
+CLI はアプリの `pnpm exec astack` です。以下では `astack` と書きます。Chromium が無ければ入れ方を出して止まります。
 
 ## Launch
 

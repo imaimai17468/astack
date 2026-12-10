@@ -1,12 +1,9 @@
 import path from 'node:path';
 import type { ParseArgsOptionsConfig } from 'node:util';
 
-import { runId } from './browser.ts';
-import { loadConfig } from './config.ts';
+import { createFixture, instanceDoctor, launch, loadConfig, readLaunch, runId, stop, VERIFIERS } from '@astack/verify';
+
 import { doctor, failed, formatReport } from './doctor.ts';
-import { createFixture } from './fixture.ts';
-import { instanceDoctor, launch, readLaunch, stop } from './launch.ts';
-import { VERIFIERS } from './verifiers.ts';
 
 export type Values = Record<string, string | boolean | string[] | undefined>;
 
@@ -137,7 +134,12 @@ export const COMMANDS: Record<string, Command> = {
       }
       const out = evidenceDir(values, app);
       const only = typeof values.only === 'string' ? values.only : undefined;
-      const outcome = await verifier.run({ app, config: () => loadConfig(app), url: () => baseUrl(values, app), out, only, options: values });
+      const outcome = await verifier.run({ app, config: () => loadConfig(app), url: () => baseUrl(values, app),
+        out,
+        only,
+        options: values,
+        docsBase: doctor({ app }).docs.reactiveState?.base ?? 'https://raw.githubusercontent.com/arkorlab/reactive-state/main/docs/',
+      });
       console.log(values.json === true ? JSON.stringify(outcome.data, null, 2) : outcome.text);
       return outcome.ok ? 0 : 1;
     },
