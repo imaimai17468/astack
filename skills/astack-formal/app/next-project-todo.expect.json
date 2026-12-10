@@ -1,0 +1,15 @@
+{
+  "permissions": "permissions.ts",
+  "database": "db.ts",
+  "outsider": "outsider",
+  "scope": {
+    "owner": { "table": "projects", "user": "ownerId" },
+    "member": { "table": "memberships", "user": "userId", "scope": "projectId" },
+    "of": { "projects": "id", "todos": "projectId", "memberships": "projectId" }
+  },
+  "writes": {
+    "todos": { "helper": "assertCanEditTodo", "args": ["projectId", "id"] },
+    "memberships": { "helper": "assertCanManageMembership", "args": ["projectId", "id"] },
+    "projects": { "helper": "assertOwnsProject", "args": ["id"] }
+  }
+}

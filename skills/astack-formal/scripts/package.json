@@ -1,0 +1,18 @@
+{
+  "name": "astack-formal",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "scripts": {
+    "test": "node --test 'test/**/*.test.ts'",
+    "typecheck": "tsc -p .",
+    "verify": "node run.ts"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "fast-check": "4.11.0",
+    "typescript": "6.0.3"
+  }
+}
