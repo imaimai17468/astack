@@ -128,3 +128,20 @@ test('package.json の無い場所では止める', () => {
   const report = doctor({ app: root, home: root, nodeVersion: '24.15.0' });
   assert.equal(statusOf(report, 'package'), 'fail');
 });
+
+test('管理ファイルが直されていれば警告し、無ければ止める。vendor の版も見る', async () => {
+  const { createHash } = await import('node:crypto');
+  const { app, home } = fixture(GOOD, (dir) => {
+    write(path.join(dir, 'next.config.ts'), 'export default {};');
+    const hash = createHash('sha256').update('export default {};').digest('hex');
+    write(path.join(dir, 'astack', 'manifest.json'), { astackRef: 'abc', files: { 'next.config.ts': hash } });
+    write(path.join(dir, 'astack', 'stack.json'), { reactiveState: { ref: '68a038d84d5bd34d53fa02a7b06cdea454b86cee' } });
+    write(path.join(dir, 'astack', 'vendor', 'reactive-state', '.astack-source.json'), { ref: '68a038d84d5bd34d53fa02a7b06cdea454b86cee' });
+  });
+  assert.equal(statusOf(doctor({ app, home, nodeVersion: '24.15.0' }), 'managed'), 'ok');
+  assert.equal(statusOf(doctor({ app, home, nodeVersion: '24.15.0' }), 'reactive-state'), 'ok');
+  writeFileSync(path.join(app, 'next.config.ts'), 'export default { x: 1 };');
+  assert.equal(statusOf(doctor({ app, home, nodeVersion: '24.15.0' }), 'managed'), 'warn');
+  write(path.join(app, 'astack', 'vendor', 'reactive-state', '.astack-source.json'), { ref: 'old' });
+  assert.equal(statusOf(doctor({ app, home, nodeVersion: '24.15.0' }), 'vendor'), 'fail');
+});

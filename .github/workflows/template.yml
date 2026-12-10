@@ -1,0 +1,47 @@
+name: template
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  create-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "APP=$RUNNER_TEMP/app" >> "$GITHUB_ENV"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.15.0
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/astack
+          key: vendor-${{ hashFiles('template/astack/stack.json') }}
+      - run: pnpm install --frozen-lockfile
+      - name: pstack を入れる（doctor が確かめる）
+        run: git clone --depth 1 https://github.com/backnotprop/pstack.git ~/.agents/skills/pstack
+      - name: create-astack で作る
+        run: node packages/create-astack/index.mjs "$APP" --local .
+      - run: node "$APP/node_modules/playwright-core/cli.js" install --with-deps chromium
+      - working-directory: ${{ env.APP }}
+        run: pnpm astack doctor
+      - working-directory: ${{ env.APP }}
+        run: pnpm typecheck && pnpm test
+      - working-directory: ${{ env.APP }}
+        run: pnpm build
+      - working-directory: ${{ env.APP }}
+        run: pnpm astack verify
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: template-evidence
+          path: |
+            ${{ env.APP }}/.astack/evidence
+            ${{ env.APP }}/.astack/run/dev.log
+          if-no-files-found: ignore

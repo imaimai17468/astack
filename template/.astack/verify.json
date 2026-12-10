@@ -1,0 +1,153 @@
+{
+  "users": {
+    "alice": {
+      "button": "Alice としてサインイン"
+    },
+    "bob": {
+      "button": "Bob としてサインイン"
+    },
+    "carol": {
+      "button": "Carol としてサインイン"
+    },
+    "guest": {
+      "anonymous": true
+    }
+  },
+  "twoUsers": [
+    {
+      "id": "p1-todo-title",
+      "path": "/projects/p1",
+      "writers": [
+        "alice",
+        "bob"
+      ],
+      "readers": [],
+      "denied": [
+        "carol",
+        "guest"
+      ],
+      "write": {
+        "role": "textbox",
+        "name": "t1 のタイトル",
+        "action": "fill",
+        "value": "{value}"
+      }
+    },
+    {
+      "id": "p2-todo-title",
+      "path": "/projects/p2",
+      "writers": [
+        "bob"
+      ],
+      "readers": [
+        "alice"
+      ],
+      "denied": [
+        "carol"
+      ],
+      "write": {
+        "role": "textbox",
+        "name": "t3 のタイトル",
+        "action": "fill",
+        "value": "{value}"
+      }
+    }
+  ],
+  "matrix": [
+    {
+      "id": "p1-todo-title",
+      "path": "/projects/p1",
+      "read": {
+        "role": "textbox",
+        "name": "t1 のタイトル"
+      },
+      "write": {
+        "role": "textbox",
+        "name": "t1 のタイトル",
+        "action": "fill",
+        "value": "{value}"
+      },
+      "expect": {
+        "alice": "write",
+        "bob": "write",
+        "carol": "none",
+        "guest": "none"
+      }
+    },
+    {
+      "id": "p2-todo-title",
+      "path": "/projects/p2",
+      "read": [
+        {
+          "role": "textbox",
+          "name": "t3 のタイトル"
+        },
+        {
+          "role": "note",
+          "name": "t3 の内容"
+        }
+      ],
+      "write": {
+        "role": "textbox",
+        "name": "t3 のタイトル",
+        "action": "fill",
+        "value": "{value}"
+      },
+      "expect": {
+        "alice": "read",
+        "bob": "write",
+        "carol": "none",
+        "guest": "none"
+      }
+    },
+    {
+      "id": "p1-note",
+      "path": "/projects/p1",
+      "read": {
+        "role": "textbox",
+        "name": "非公開のメモ"
+      },
+      "write": {
+        "role": "textbox",
+        "name": "非公開のメモ",
+        "action": "fill",
+        "value": "{value}"
+      },
+      "expect": {
+        "alice": "write",
+        "bob": "none",
+        "carol": "none",
+        "guest": "none"
+      }
+    }
+  ],
+  "limits": [
+    {
+      "id": "todo-title",
+      "path": "/projects/p1",
+      "user": "alice",
+      "field": "todos.title",
+      "write": {
+        "role": "textbox",
+        "name": "t1 のタイトル",
+        "action": "fill"
+      }
+    },
+    {
+      "id": "project-note",
+      "path": "/projects/p1",
+      "user": "alice",
+      "field": "projects.note",
+      "write": {
+        "role": "textbox",
+        "name": "非公開のメモ",
+        "action": "fill"
+      }
+    }
+  ],
+  "bundle": {
+    "secrets": [
+      "ASTACK_CANARY_"
+    ]
+  }
+}

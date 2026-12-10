@@ -1,0 +1,47 @@
+{
+  "name": "astack-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "packageManager": "pnpm@10.22.0",
+  "scripts": {
+    "preinstall": "node astack/bin/sync.mjs",
+    "dev": "node astack/vendor/reactive-state/src/cli/reactive.ts dev",
+    "build": "upwind build",
+    "typecheck": "tsgo --noEmit",
+    "test": "vitest run",
+    "astack": "node astack/vendor/astack/cli/src/cli.ts"
+  },
+  "dependencies": {
+    "@arkorlab/reactive-state": "link:./astack/vendor/reactive-state",
+    "next": "16.4.5",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@astack/cli": "link:./astack/vendor/astack/cli",
+    "@astack/verify": "link:./astack/vendor/astack/verify",
+    "@stayingupwind/adapter": "0.4.0",
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@typescript/native-preview": "7.0.0-dev.20260707.2",
+    "babel-plugin-react-compiler": "1.0.0",
+    "fast-check": "4.11.0",
+    "playwright-core": "1.65.2",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.1.0-beta",
+    "upwind": "0.4.0",
+    "vitest": "5.1.2"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "workerd"
+    ]
+  }
+}

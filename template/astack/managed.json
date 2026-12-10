@@ -1,0 +1,9 @@
+{
+  "files": [
+    "astack/bin/sync.mjs",
+    "astack/stack.json",
+    "next.config.ts",
+    "tsconfig.json",
+    "postcss.config.mjs"
+  ]
+}

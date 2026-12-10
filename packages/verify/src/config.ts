@@ -38,8 +38,8 @@ export type Level = 'none' | 'read' | 'write';
 export interface MatrixComponent {
   readonly id: string;
   readonly path: string;
-  /** これが見えれば読める。 */
-  readonly read: Handle;
+  /** どれかが見えれば読める。同じデータを編集用と読み取り用の要素で見せるときは両方を書く。 */
+  readonly read: readonly Handle[];
   /** 無ければ書く口の無いコンポーネント。 */
   readonly write: WriteStep | null;
   readonly expect: Readonly<Record<string, Level>>;
@@ -156,7 +156,9 @@ export function parseConfig(json: unknown, file: string): VerifyConfig {
     return {
       id: str(item.id, `${where}.id`),
       path: str(item.path, `${where}.path`),
-      read: handle(item.read, `${where}.read`),
+      read: Array.isArray(item.read)
+        ? item.read.map((each: unknown, at: number) => handle(each, `${where}.read[${at}]`))
+        : [handle(item.read, `${where}.read`)],
       write,
       expect,
       timeoutMs: typeof item.timeoutMs === 'number' ? item.timeoutMs : 10_000,

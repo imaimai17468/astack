@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 pstack の create-verification-skill の形に合わせた検証です。アプリごとの期待はアプリの `.astack/verify.json` に書きます。各検証の手順は [features/README.md](features/README.md) にあります。
 
-CLI はアプリの `pnpm exec astack` です。以下では `astack` と書きます。Chromium が無ければ入れ方を出して止まります。
+CLI はアプリの `pnpm astack` です。以下では `astack` と書きます。Chromium が無ければ入れ方を出して止まります。
 
 ## Launch
 
@@ -21,9 +21,16 @@ astack launch --app <アプリ> --port 3100 --fresh
 - `--fresh` は `.data/authority` を消して seed からやり直します。
 - 状態は `<アプリ>/.astack/run/launch.json` にあります。同じアプリで 2 つは立てません。並べたいときはアプリを別の場所に写します。
 
-試しに使うアプリが無いときは reactive-state の fixture を作ります。
+全部をまとめて回すときは次の 1 行です。立てたインスタンスが無ければ立てて、最後に止めます。
 
 ```sh
+astack verify
+```
+
+試しに使うアプリが無いときは create-astack で雛形を作ります。reactive-state の fixture でも試せます。
+
+```sh
+node <astack のリポジトリ>/packages/create-astack/index.mjs <空の場所>
 astack fixture <空の場所>
 ```
 
