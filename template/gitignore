@@ -1,0 +1,46 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# next.js
+/.next/
+/out/
+
+# the deployment bundle a build writes
+/.arkor/
+
+# this machine's own copy of the project's storage, which `upwind dev` and `upwind build` bind
+/.upwind/
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files
+.env*
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# astack: 取ってきた reactive-state と astack の実行部（astack/stack.json から作り直せる）
+/astack/vendor/
+# astack: reactive-state の生成物のうち手元だけのものと、ローカルの authority のデータ
+/.reactive/.input-digest
+/.reactive/.lock
+/.data/
+# astack: 検証の証拠と立てたプロセスの記録
+/.astack/evidence/
+/.astack/run/

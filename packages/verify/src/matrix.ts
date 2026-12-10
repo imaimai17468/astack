@@ -66,9 +66,9 @@ async function captureWrites(page: Page, act: () => Promise<void>, settleMs: num
 }
 
 async function visible(page: Page, component: MatrixComponent): Promise<boolean> {
-  const target = locate(page, component.read);
+  const targets = component.read.map((handle) => locate(page, handle).first());
   try {
-    await target.first().waitFor({ state: 'visible', timeout: 5_000 });
+    await targets.reduce((all, target) => all.or(target)).first().waitFor({ state: 'visible', timeout: 5_000 });
     return true;
   } catch {
     return false;

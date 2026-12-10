@@ -10,6 +10,7 @@ import path from 'node:path';
 
 import type { Page, Request } from 'playwright-core';
 
+import { databaseFile } from './refusals.ts';
 import { freshOperation } from './replay.ts';
 import { evidence, locate, openBrowser, openUser, waitShows } from './browser.ts';
 import type { VerifyConfig, WriteStep } from './config.ts';
@@ -163,7 +164,7 @@ function jsonInner(value: string): string {
 
 export async function runLimits(config: VerifyConfig, app: string, baseURL: string, outDir: string, only?: string): Promise<LimitResult[]> {
   const specs = parseLimits(config.raw).filter((spec) => only === undefined || spec.id === only);
-  const dbFile = path.join(app, 'src', 'db.ts');
+  const dbFile = databaseFile(app);
   const fields = textFields(readFileSync(dbFile, 'utf8'));
   const browser = await openBrowser();
   const results: LimitResult[] = [];

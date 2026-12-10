@@ -1,7 +1,8 @@
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { ParseArgsOptionsConfig } from 'node:util';
 
-import { createFixture, instanceDoctor, launch, loadConfig, readLaunch, runId, stop, VERIFIERS } from '@astack/verify';
+import { alive, createFixture, instanceDoctor, launch, loadConfig, readLaunch, runId, stop, VERIFIERS } from '@astack/verify';
 
 import { doctor, failed, formatReport } from './doctor.ts';
 
@@ -29,6 +30,24 @@ export function baseUrl(values: Values, app: string): string {
   const url = text(values, 'url', readLaunch(app)?.url ?? '');
   if (url === '') throw new Error('URL がわからない。astack launch で立てるか --url で渡す。');
   return url;
+}
+
+/** ブラウザで動かす検証。立てたインスタンスが要る。 */
+const BROWSER_CHECKS = new Set(['two-users', 'matrix', 'limits']);
+
+function isGitRepo(app: string): boolean {
+  return existsSync(path.join(app, '.git'));
+}
+
+/** 設定にある検証を速い順に並べる。 */
+export function planAll(app: string, values: Values): string[] {
+  const raw = loadConfig(app).raw;
+  const plan = ['refusals', 'bundle'];
+  if (Array.isArray(raw.twoUsers) && raw.twoUsers.length > 0) plan.push('two-users');
+  if (Array.isArray(raw.matrix) && raw.matrix.length > 0) plan.push('matrix');
+  if (Array.isArray(raw.limits) && raw.limits.length > 0) plan.push('limits');
+  if (values['skip-build'] === true) return plan.filter((name) => name !== 'bundle');
+  return plan;
 }
 
 export const COMMANDS: Record<string, Command> = {
@@ -102,7 +121,9 @@ export const COMMANDS: Record<string, Command> = {
   verify: {
     summary: '検証を動かす（doctor / two-users ほか）',
     help: [
-      '使い方: astack verify <check> [--app <dir>] [--url <base>] [--out <dir>] [--only <id>]',
+      '使い方: astack verify [<check>] [--app <dir>] [--url <base>] [--out <dir>] [--only <id>] [--base <ref>]',
+      '',
+      '<check> を省くと設定にある検証を全部回す。立てたインスタンスが無ければ立てて最後に止める。',
       '',
       '検証:',
       '  doctor      立てたインスタンスが検証に使えるかを読むだけで調べる',
@@ -117,31 +138,51 @@ export const COMMANDS: Record<string, Command> = {
       only: { type: 'string' },
       dir: { type: 'string' },
       base: { type: 'string' },
+      port: { type: 'string' },
+      'skip-build': { type: 'boolean' },
       json: { type: 'boolean' },
     },
     async run(values, positionals) {
       const app = path.resolve(text(values, 'app', process.cwd()));
-      const check = positionals[0];
+      const check = positionals[0] ?? 'all';
       if (check === 'doctor') {
         const result = await instanceDoctor(app);
         console.log(result.lines.join('\n'));
         return result.ok ? 0 : 1;
       }
-      const verifier = check === undefined ? undefined : VERIFIERS[check];
-      if (verifier === undefined) {
-        console.error(`知らない検証: ${check ?? '無し'}。astack verify --help`);
+      const names = check === 'all' ? planAll(app, values) : [check];
+      const unknown = names.find((name) => VERIFIERS[name] === undefined);
+      if (unknown !== undefined) {
+        console.error(`知らない検証: ${unknown}。astack verify --help`);
         return 2;
       }
       const out = evidenceDir(values, app);
       const only = typeof values.only === 'string' ? values.only : undefined;
-      const outcome = await verifier.run({ app, config: () => loadConfig(app), url: () => baseUrl(values, app),
-        out,
-        only,
-        options: values,
-        docsBase: doctor({ app }).docs.reactiveState?.base ?? 'https://raw.githubusercontent.com/arkorlab/reactive-state/main/docs/',
-      });
-      console.log(values.json === true ? JSON.stringify(outcome.data, null, 2) : outcome.text);
-      return outcome.ok ? 0 : 1;
+      const docsBase = doctor({ app }).docs.reactiveState?.base ?? 'https://raw.githubusercontent.com/arkorlab/reactive-state/main/docs/';
+      const needsBrowser = names.some((name) => BROWSER_CHECKS.has(name));
+      const running = readLaunch(app);
+      const launchedHere = needsBrowser && typeof values.url !== 'string' && (running === null || !alive(running.pid));
+      if (launchedHere) {
+        log('検証用に reactive dev を立てる');
+        await launch({ app, port: Number(text(values, 'port', '3100')), fresh: true });
+      }
+      const options = check === 'all' && typeof values.base !== 'string' && isGitRepo(app) ? { ...values, base: 'HEAD' } : values;
+      let ok = true;
+      const data: Record<string, unknown> = {};
+      try {
+        for (const name of names) {
+          const verifier = VERIFIERS[name] as (typeof VERIFIERS)[string];
+          const outcome = await verifier.run({ app, config: () => loadConfig(app), url: () => baseUrl(values, app), out, only, options, docsBase });
+          data[name] = outcome.data;
+          ok &&= outcome.ok;
+          if (values.json !== true) console.log(outcome.text);
+        }
+      } finally {
+        if (launchedHere) stop(app);
+      }
+      if (values.json === true) console.log(JSON.stringify(data, null, 2));
+      if (names.length > 1) console.log(`${ok ? 'ok  ' : 'FAIL'} astack verify: ${names.join(', ')}（証拠: ${out}）`);
+      return ok ? 0 : 1;
     },
   },
 };

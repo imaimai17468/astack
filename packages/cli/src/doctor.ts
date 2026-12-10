@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -32,6 +33,53 @@ export interface DoctorOptions {
   readonly app: string;
   readonly nodeVersion?: string;
   readonly home?: string;
+}
+
+interface StackFile {
+  readonly astack?: { readonly ref?: string };
+  readonly reactiveState?: { readonly ref?: string; readonly contentHash?: string };
+}
+
+interface Manifest {
+  readonly astackRef: string;
+  readonly files: Readonly<Record<string, string>>;
+}
+
+/** create-astack で作ったアプリの管理ファイルと vendor を確かめる。 */
+export function checkManaged(app: string): Check[] {
+  const manifest = readJson<Manifest>(path.join(app, 'astack', 'manifest.json'));
+  if (manifest === null) return [];
+  const checks: Check[] = [];
+  const changed: string[] = [];
+  const missing: string[] = [];
+  for (const [file, hash] of Object.entries(manifest.files)) {
+    const full = path.join(app, file);
+    if (!existsSync(full)) missing.push(file);
+    else if (createHash('sha256').update(readFileSync(full)).digest('hex') !== hash) changed.push(file);
+  }
+  if (missing.length > 0) {
+    checks.push({ id: 'managed', status: 'fail', message: `管理ファイルが無い: ${missing.join(', ')}`, fix: 'astack upgrade で書き直すか、消した理由をオペレーターに伝える。' });
+  } else if (changed.length > 0) {
+    checks.push({
+      id: 'managed',
+      status: 'warn',
+      message: `管理ファイルが直されている: ${changed.join(', ')}`,
+      fix: 'astack upgrade は 3-way マージで直した所を残す。直す理由が astack 側の不具合なら astack に報告する。',
+    });
+  } else {
+    checks.push({ id: 'managed', status: 'ok', message: `管理ファイル ${Object.keys(manifest.files).length} 個は astack ${manifest.astackRef.slice(0, 12)} のまま` });
+  }
+  const stack = readJson<StackFile>(path.join(app, 'astack', 'stack.json'));
+  const placed = readJson<{ ref?: string }>(path.join(app, 'astack', 'vendor', 'reactive-state', '.astack-source.json'));
+  if (stack?.reactiveState?.ref !== undefined && placed?.ref !== stack.reactiveState.ref) {
+    checks.push({
+      id: 'vendor',
+      status: 'fail',
+      message: `astack/vendor/reactive-state が stack.json の ${stack.reactiveState.ref.slice(0, 12)} でない（${placed?.ref?.slice(0, 12) ?? '無し'}）`,
+      fix: 'pnpm install を動かす。preinstall が astack/vendor/ を作り直す。',
+    });
+  }
+  return checks;
 }
 
 interface AstackConfig {
@@ -75,7 +123,8 @@ function reactiveStateDocs(app: string, installed: string | null): { docs: DocsR
     };
   }
   const config = readJson<AstackConfig>(path.join(app, '.astack', 'config.json'));
-  const ref = config?.reactiveStateRef;
+  const stack = readJson<StackFile>(path.join(app, 'astack', 'stack.json'));
+  const ref = stack?.reactiveState?.ref ?? config?.reactiveStateRef;
   if (ref !== undefined && /^[0-9a-f]{7,40}$/.test(ref)) {
     return {
       docs: { ref, base: rawBase(repository, ref, docsPath) },
@@ -278,6 +327,7 @@ export function doctor(options: DoctorOptions): DoctorReport {
   checks.push(...upwind.checks);
 
   checks.push(...checkProject(app));
+  checks.push(...checkManaged(app));
 
   const pstack = findPstack(home, app);
   if (pstack === null) {

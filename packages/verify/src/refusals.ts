@@ -89,6 +89,20 @@ export function compilerOptions(app: string): string[] {
   return args;
 }
 
+/** reactive-state の database の選択肢（`@/data/db#db` など）からテーブル宣言のファイルを決める。 */
+export function databaseFile(app: string): string {
+  const args = compilerOptions(app);
+  const index = args.indexOf('--database');
+  const module = index >= 0 ? (args[index + 1] ?? '@/db#db') : '@/db#db';
+  const specifier = module.split('#')[0] ?? '@/db';
+  const relative = specifier.replace(/^@\//, 'src/');
+  for (const ext of ['.ts', '.tsx', '.mts']) {
+    const file = path.join(app, `${relative}${ext}`);
+    if (existsSync(file)) return file;
+  }
+  return path.join(app, `${relative}.ts`);
+}
+
 export function appDir(app: string): string {
   return existsSync(path.join(app, 'app')) ? 'app' : 'src/app';
 }

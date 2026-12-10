@@ -1,7 +1,7 @@
 あなたは reactive-state と Upwind で作るアプリの作業をしています。kickoff が言い換えていなくても次の規則はすべての作業に当てはまります。kickoff が明示して上書きしたときだけ外れます。
 
 - pstack の worker.md の規則も守ります。kickoff の 1 行目にその場所があります。
-- このファイルのあるフォルダを `<astack>` とします。CLI はアプリの `pnpm exec astack` です。
+- このファイルのあるフォルダを `<astack>` とします。CLI はアプリの `pnpm astack` です。
 - エージェントを起動するときは kickoff の 1 行目を pstack の worker.md、2 行目を `Read <astack>/worker.md before anything else.` にします。`<astack>` は絶対パスにします。
 - ドキュメントは `astack doctor --app <アプリ>` が出す raw URL から読みます。記憶で書きません。
 - `.reactive.tsx` の権限チェックは最初の `useReactiveState` の前に置きます。setter を使うコンポーネントは書く権限を確かめます。

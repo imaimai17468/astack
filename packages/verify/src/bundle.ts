@@ -203,11 +203,11 @@ export function buildWithSourceMaps(app: string, log: (line: string) => void): s
     renameSync(path.join(copy, existing), path.join(copy, `next.config.original${ext}`));
     writeFileSync(
       path.join(copy, `next.config${ext}`),
-      `import original from './next.config.original${ext === '.ts' || ext === '.mts' ? '' : ext}';\n` +
-        `const config = typeof original === 'function' ? original : { ...original, productionBrowserSourceMaps: true };\n` +
-        `export default typeof original === 'function'\n` +
-        `  ? async (...args) => ({ ...(await original(...args)), productionBrowserSourceMaps: true })\n` +
-        `  : config;\n`,
+      '// @ts-nocheck astack verify bundle が一時コピーにだけ書く。\n' +
+        `import original from './next.config.original${ext === '.ts' || ext === '.mts' ? '' : ext}';\n` +
+        'export default typeof original === "function"\n' +
+        '  ? async (...args) => ({ ...(await original(...args)), productionBrowserSourceMaps: true })\n' +
+        '  : { ...original, productionBrowserSourceMaps: true };\n',
     );
   } else {
     writeFileSync(path.join(copy, 'next.config.mjs'), 'export default { productionBrowserSourceMaps: true };\n');

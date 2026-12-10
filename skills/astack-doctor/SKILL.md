@@ -7,8 +7,8 @@ disable-model-invocation: true
 # astack doctor
 
 ```sh
-pnpm exec astack doctor
-pnpm exec astack doctor --json
+pnpm astack doctor
+pnpm astack doctor --json
 ```
 
 CLI は create-astack で作ったアプリに入っています。ほかのアプリでは astack のリポジトリで `pnpm astack doctor --app <アプリ>` を動かします。

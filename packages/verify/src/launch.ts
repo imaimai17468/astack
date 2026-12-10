@@ -75,7 +75,8 @@ export async function launch(options: LaunchOptions): Promise<LaunchState> {
   if (existing !== null && alive(existing.pid)) {
     throw new Error(`${app} では pid ${existing.pid} がもう動いている（${existing.url}）。astack cleanup --app ${app} で止める。`);
   }
-  const bin = path.join(app, 'node_modules', '.bin', 'reactive');
+  // node_modules/.bin を使わない。link: の先が install の後にできると bin が張られないため。
+  const bin = path.join(app, 'node_modules', '@arkorlab', 'reactive-state', 'src', 'cli', 'reactive.ts');
   if (!existsSync(bin)) throw new Error(`${bin} が無い。アプリの依存を入れる。`);
   if (options.fresh === true) rmSync(path.join(app, '.data', 'authority'), { recursive: true, force: true });
   const runDir = path.dirname(statePath(app));
@@ -83,7 +84,7 @@ export async function launch(options: LaunchOptions): Promise<LaunchState> {
   const log = path.join(runDir, 'dev.log');
   const out = openSync(log, 'w');
   const authorityPort = options.authorityPort ?? options.port + 1000;
-  const child = spawn(bin, ['dev', '--port', String(options.port), '--hostname', '127.0.0.1'], {
+  const child = spawn(process.execPath, [bin, 'dev', '--port', String(options.port), '--hostname', '127.0.0.1'], {
     cwd: app,
     detached: true,
     stdio: ['ignore', out, out],

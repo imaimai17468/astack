@@ -136,8 +136,17 @@ export function evidence(dir: string): Evidence {
       writeFileSync(path.join(dir, name), `${JSON.stringify(value, null, 2)}\n`);
     },
     async snapshot(page, name) {
-      await page.screenshot({ path: path.join(dir, `${name}.png`), fullPage: true });
-      writeFileSync(path.join(dir, `${name}.aria.yaml`), await page.locator('body').ariaSnapshot());
+      // 証拠の撮影が失敗しても検証は止めない。撮れなかったことを残す。
+      try {
+        writeFileSync(path.join(dir, `${name}.aria.yaml`), await page.locator('body').ariaSnapshot({ timeout: 10_000 }));
+      } catch (error) {
+        writeFileSync(path.join(dir, `${name}.aria.error.txt`), String(error));
+      }
+      try {
+        await page.screenshot({ path: path.join(dir, `${name}.png`), fullPage: true, animations: 'disabled', timeout: 10_000 });
+      } catch (error) {
+        writeFileSync(path.join(dir, `${name}.png.error.txt`), String(error));
+      }
     },
   };
 }

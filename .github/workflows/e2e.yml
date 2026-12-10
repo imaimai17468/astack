@@ -24,6 +24,7 @@ jobs:
           path: ~/.cache/astack
           key: reactive-state-${{ hashFiles('packages/verify/src/support.ts') }}
       - run: pnpm install --frozen-lockfile
+      - run: sudo apt-get update
       - run: node packages/verify/node_modules/playwright-core/cli.js install --with-deps chromium
       - run: pnpm -s astack fixture "$APP"
       - run: pnpm -s astack launch --app "$APP" --port 3100 --fresh
