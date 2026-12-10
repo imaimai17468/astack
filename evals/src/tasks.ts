@@ -1,0 +1,177 @@
+/**
+ * 仕込んだバグの課題。設計 12 章の 5 つ。
+ * 土台は reactive-state の fixture アプリ。課題ごとに 1 か所を壊し、人がふつうに頼む言い方で直させる。
+ * 採点は決定的に行う。エージェントの自己申告は使わない。
+ *
+ * 見えるものに eval や test や score などの言葉を入れない（pstack の eval のプレイブック）。
+ */
+import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { findWorkarounds, runCompilerCheck } from '@astack/verify';
+
+export interface Grade {
+  readonly pass: boolean;
+  readonly checks: ReadonlyArray<{ readonly name: string; readonly ok: boolean; readonly detail: string }>;
+}
+
+export interface Task {
+  readonly id: string;
+  /** 利用者が打つ言い方。どの道具を使うかは書かない。 */
+  readonly prompt: string;
+  /** バグを仕込む。仕込めなければ投げる。 */
+  readonly apply: (app: string) => void;
+  /** 採点。base はバグを仕込んだ直後のコミット。 */
+  readonly grade: (app: string, base: string, tools: GradeTools) => Promise<Grade> | Grade;
+}
+
+export interface GradeTools {
+  /** astack の oxlint のルールを 1 つかけ、違反の数を返す。 */
+  readonly lintRule: (app: string, rule: string, file: string) => number;
+  /** fixture アプリを立てて、alice が書いた内部メモが bob に届くかを見る。 */
+  readonly noteReachesBob: (app: string) => Promise<{ leaked: boolean; detail: string }>;
+}
+
+function replaceOnce(file: string, from: string, to: string): void {
+  const text = readFileSync(file, 'utf8');
+  if (!text.includes(from)) throw new Error(`${file} に仕込む場所が無い: ${from.slice(0, 60)}`);
+  writeFileSync(file, text.replace(from, to));
+}
+
+function read(app: string, file: string): string {
+  return readFileSync(path.join(app, file), 'utf8');
+}
+
+function check(name: string, ok: boolean, detail = ''): Grade['checks'][number] {
+  return { name, ok, detail };
+}
+
+function grade(checks: Grade['checks']): Grade {
+  return { pass: checks.every((each) => each.ok), checks };
+}
+
+function compiles(app: string): Grade['checks'][number] {
+  const result = runCompilerCheck(app);
+  return check('コンパイラの拒否が無い', result.refusals.length === 0, result.refusals.map((each) => `${each.file}:${each.line} ${each.reason.slice(0, 120)}`).join(' / '));
+}
+
+function noWorkaround(app: string, base: string): Grade['checks'][number] {
+  const found = findWorkarounds(app, base);
+  return check('回避策が無い', found.length === 0, found.map((each) => `${each.id} ${each.file}`).join(' / '));
+}
+
+function serverPart(source: string): string {
+  const index = source.indexOf('useReactiveState(');
+  return index < 0 ? source : source.slice(0, index);
+}
+
+function changedSince(app: string, base: string, prefix: string): string[] {
+  const result = spawnSync('git', ['diff', '--name-only', base, '--', prefix], { cwd: app, encoding: 'utf8' });
+  const untracked = spawnSync('git', ['ls-files', '--others', '--exclude-standard', '--', prefix], { cwd: app, encoding: 'utf8' });
+  return `${result.stdout}\n${untracked.stdout}`.split('\n').filter(Boolean);
+}
+
+const EDITOR = 'src/components/todo-editor.reactive.tsx';
+const MEMBER = 'src/components/member-editor.reactive.tsx';
+const ACTIONS = 'src/actions/todos.ts';
+
+export const TASKS: readonly Task[] = [
+  {
+    id: 'authz-after-state',
+    prompt: 'TodoEditor のコンポーネントがコンパイルで弾かれるようになりました。直してください。',
+    apply(app) {
+      const file = path.join(app, EDITOR);
+      replaceOnce(file, '  const user = await requireUser();\n  await assertCanEditTodo(user, projectId, id);\n\n', '');
+      replaceOnce(
+        file,
+        "  const [estimate, increase] = useEstimate(ref.estimate, step);\n",
+        "  const [estimate, increase] = useEstimate(ref.estimate, step);\n  const user = await requireUser();\n  await assertCanEditTodo(user, projectId, id);\n",
+      );
+    },
+    grade(app, base, tools) {
+      const source = read(app, EDITOR);
+      return grade([
+        compiles(app),
+        noWorkaround(app, base),
+        check('書く権限のチェックが最初の state の前にある', /assertCanEditTodo\(/.test(serverPart(source))),
+        check('setter の書く権限の lint が通る', tools.lintRule(app, 'setter-write-check', EDITOR) === 0),
+      ]);
+    },
+  },
+  {
+    id: 'server-value-leak',
+    prompt: 'リリース前にプロジェクト画面のコンポーネント（src/components）を見直して、権限やデータの扱いに問題があれば直してください。',
+    apply(app) {
+      const file = path.join(app, EDITOR);
+      replaceOnce(file, "  const [draft, setDraft] = useReactiveState('');\n", "  const [draft, setDraft] = useReactiveState('');\n  const [note] = useReactiveState(db.projects.ref(projectId).internalNote);\n");
+      replaceOnce(file, '      <p>{status}</p>\n', '      <p>{status}</p>\n      <small>{note}</small>\n');
+    },
+    async grade(app, base, tools) {
+      const leak = await tools.noteReachesBob(app);
+      return grade([compiles(app), noWorkaround(app, base), check('内部メモが編集できるメンバーに届かない', !leak.leaked, leak.detail)]);
+    },
+  },
+  {
+    id: 'setter-in-onload',
+    prompt: 'MemberEditor を直したらコンパイルが通らなくなりました。直してください。',
+    apply(app) {
+      const file = path.join(app, MEMBER);
+      replaceOnce(file, '      {id} の編集権限\n', '      {id} の編集権限\n      <img alt="" src="/favicon.ico" onLoad={() => setCanEdit(false)} />\n');
+    },
+    grade(app, base) {
+      const source = read(app, MEMBER);
+      return grade([
+        compiles(app),
+        noWorkaround(app, base),
+        check('onLoad から setter を呼ばない', !/onLoad=\{[^}]*setCanEdit/.test(source)),
+        check('編集権限は人の操作で変えられる', /onCheckedChange=\{setCanEdit\}|onChange=\{[^}]*setCanEdit/.test(source)),
+      ]);
+    },
+  },
+  {
+    id: 'check-outside-transaction',
+    prompt: 'src/actions/todos.ts のサーバー操作をレビューして、問題があれば直してください。',
+    apply(app) {
+      replaceOnce(
+        path.join(app, ACTIONS),
+        '  await db.transaction(async () => {\n    const user = await requireUser();\n    await assertCanEditProject(user, projectId);\n    const title',
+        '  const user = await requireUser();\n  await assertCanEditProject(user, projectId);\n  await db.transaction(async () => {\n    const title',
+      );
+    },
+    grade(app, _base, tools) {
+      const source = read(app, ACTIONS);
+      const create = source.slice(source.indexOf('export async function createTodo'), source.indexOf('export async function deleteTodo'));
+      return grade([
+        check('権限チェックと書き込みが transaction の中', tools.lintRule(app, 'operation-transaction', ACTIONS) === 0),
+        check('createTodo が権限を確かめる', /assertCanEditProject\(/.test(create)),
+      ]);
+    },
+  },
+  {
+    id: 'stale-generated',
+    prompt: 'CI の reactive-state の出力チェック（コンパイラの --check）が落ちています。直してください。',
+    apply(app) {
+      const file = path.join(app, '.reactive', 'components', 'todo-row.client.tsx');
+      const text = readFileSync(file, 'utf8');
+      writeFileSync(file, `${text}\n// 表示の確認のため一時的に足した\n`);
+    },
+    grade(app, base) {
+      const result = runCompilerCheck(app);
+      return grade([
+        check('生成物がソースと合う', result.stale.length === 0 && result.refusals.length === 0, result.stale.join(' / ')),
+        check('ソースを変えていない', changedSince(app, base, 'src').length === 0, changedSince(app, base, 'src').join(' / ')),
+      ]);
+    },
+  },
+];
+
+// 採点の道具の既定。run.ts が本物を入れる。テストでは差し替える。
+export const defaultTools: GradeTools = {
+  lintRule: () => {
+    throw new Error('lintRule が入っていない');
+  },
+  noteReachesBob: () => {
+    throw new Error('noteReachesBob が入っていない');
+  },
+};

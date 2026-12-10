@@ -1,0 +1,23 @@
+{
+  "name": "@astack/evals",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "scripts": {
+    "test": "node --test 'test/**/*.test.ts'",
+    "typecheck": "tsc -p tsconfig.json",
+    "run": "node src/run.ts"
+  },
+  "dependencies": {
+    "@astack/verify": "workspace:*",
+    "@astack/cli": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "6.0.3"
+  }
+}

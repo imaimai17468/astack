@@ -8,6 +8,22 @@ importers:
 
   .: {}
 
+  evals:
+    dependencies:
+      '@astack/cli':
+        specifier: workspace:*
+        version: link:../packages/cli
+      '@astack/verify':
+        specifier: workspace:*
+        version: link:../packages/verify
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
   packages/cli:
     dependencies:
       '@astack/verify':
