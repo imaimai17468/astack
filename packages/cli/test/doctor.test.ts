@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+
+import { SUPPORT } from '@atemplate/verify';
 
 import { doctor, failed, type DoctorReport } from '../src/doctor.ts';
 
@@ -144,4 +146,50 @@ test('管理ファイルが直されていれば警告し、無ければ止め�
   assert.equal(statusOf(doctor({ app, home, nodeVersion: '24.15.0' }), 'managed'), 'warn');
   write(path.join(app, 'atemplate', 'vendor', 'reactive-state', '.atemplate-source.json'), { ref: 'old' });
   assert.equal(statusOf(doctor({ app, home, nodeVersion: '24.15.0' }), 'vendor'), 'fail');
+});
+
+const PSTACK_REF = 'c1a4e9f5775f9230341c4863b8cbf2be90d668d8';
+
+function placePstack(app: string, dirs: readonly string[], ref = PSTACK_REF): void {
+  write(path.join(app, 'atemplate', 'stack.json'), { pstack: { ref: PSTACK_REF, version: '0.15.51' } });
+  for (const dir of dirs) {
+    write(path.join(app, dir, 'poteto-mode', 'SKILL.md'), '---\nname: poteto-mode\n---\n');
+    write(path.join(app, dir, 'poteto-mode', '.atemplate-source.json'), { source: 'pstack', ref, version: '0.15.51' });
+  }
+}
+
+test('アプリに置いた pstack を見る。外に pstack が無くても通る', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'atemplate-doctor-'));
+  const { app } = fixture(GOOD, (dir) => placePstack(dir, ['.claude/skills', '.agents/skills']));
+  const report = doctor({ app, home: root, nodeVersion: '24.15.0' });
+  assert.equal(statusOf(report, 'pstack'), 'ok');
+  assert.equal(report.pstack?.version, '0.15.51');
+  assert.equal(report.pstack?.path, path.join(app, '.claude', 'skills', 'poteto-mode', 'SKILL.md'));
+});
+
+test('アプリの pstack が stack.json の ref でなければ止めて pnpm install を勧める', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'atemplate-doctor-'));
+  const { app } = fixture(GOOD, (dir) => {
+    placePstack(dir, ['.claude/skills']);
+    placePstack(dir, ['.agents/skills'], 'old');
+  });
+  const check = doctor({ app, home: root, nodeVersion: '24.15.0' }).checks.find((each) => each.id === 'pstack');
+  assert.equal(check?.status, 'fail');
+  assert.match(check?.message ?? '', /\.agents\/skills/);
+  assert.match(check?.fix ?? '', /pnpm install/);
+});
+
+test('アプリの外に版の違う pstack があれば警告する', () => {
+  const { app, home } = fixture(GOOD, (dir, homeDir) => {
+    placePstack(dir, ['.claude/skills', '.agents/skills']);
+    write(path.join(homeDir, '.claude', 'plugins', 'cache', 'cursor-plugins', 'pstack', '0.15.51', '.cursor-plugin', 'plugin.json'), { name: 'pstack', version: '0.15.40' });
+  });
+  const check = doctor({ app, home, nodeVersion: '24.15.0' }).checks.find((each) => each.id === 'pstack');
+  assert.equal(check?.status, 'warn');
+  assert.match(check?.message ?? '', /0\.15\.40/);
+});
+
+test('雛形の pstack の版は対応表の確かめた版と同じ', () => {
+  const stack = JSON.parse(readFileSync(path.join(import.meta.dirname, '..', '..', '..', 'template', 'atemplate', 'stack.json'), 'utf8')) as { pstack: { version: string } };
+  assert.equal(stack.pstack.version, SUPPORT.pstack.tested);
 });

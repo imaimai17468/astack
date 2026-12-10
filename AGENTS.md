@@ -8,7 +8,7 @@ atemplate は Arkor の reactive-state と Upwind で作るアプリ向けのス
 - 一文は短くします。一文に「、」を入れません。
 - 比喩やコピー調の文を書きません。
 - 公式ドキュメントを言い換えて写しません。入っている版の raw URL を読ませます。URL は `atemplate doctor` が出します。
-- pstack のスキルは作り直しません。名前で参照します。
+- pstack のスキルは作り直しません。名前で参照します。作ったアプリには `atemplate/stack.json` で固定したコミットのものが入ります。
 
 ## 構成
 

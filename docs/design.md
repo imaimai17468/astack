@@ -5,7 +5,7 @@ pstack（本家は https://github.com/cursor/plugins/tree/main/pstack 、https:/
 ## 前提
 
 - 公式ドキュメントにはエージェント向けのプロンプトと規則がすでにある（reactive-state の docs/ai/agents.md、全ページの Copy prompt、AGENTS.md 用の規則。Upwind の llms.txt と get-started/agents.md）。atemplate はそれを言い換えず、入っている版の公式ページを raw URL で読ませる。
-- pstack の既存スキルは作り直さず、Arkor での使い方だけを決める。pstack はコピーしない。プラグインとして隣に入れて名前で呼ぶ。無ければ doctor が案内する。
+- pstack の既存スキルは作り直さない。Arkor での使い方だけを決める。pstack は固定したコミットのものをアプリに置き、名前で呼ぶ（2026-12-11 に変更。下の「実装で決めたこと」）。
 - reactive-state（npm 未公開）も Upwind（npm 0.4.0、deploy などは main のみ）も 1.0 前。版が変わる前提で作る。
 
 ## 1. 配り方: プラグインだけでなくスタックとして配る
@@ -13,7 +13,7 @@ pstack（本家は https://github.com/cursor/plugins/tree/main/pstack 、https:/
 Next.js・Upwind・reactive-state を確かめた版で固定したアプリ一式に、検証器・形式検証・lint・スキルを配線済みで載せる。作った直後に `atemplate verify` が通る状態で渡す。
 
 - `pnpm create atemplate`: アプリ一式を書き出す。土台は `pnpm create upwind` の出力に reactive-state と以下を足したもの。
-- `atemplate doctor`: 版、pstack が入っているか、管理ファイルが改変されていないか。
+- `atemplate doctor`: 版、アプリに置いた pstack が固定したコミットのものか、管理ファイルが改変されていないか。
 - `atemplate verify`: 検証を全部（部分ごとにも）回す。
 - `atemplate upgrade`: 対応表に沿って版を上げ、管理ファイルを 3-way マージで更新する（shadcn や create-t3-app と同じく、書き出したものは各自のもの、管理ファイルだけ追従できる）。
 - 管理ファイルはアプリの `atemplate/` に置いて印を付ける。アプリのコード（`src/`）には atemplate は触らない。
@@ -95,7 +95,7 @@ evals/                  仕込んだバグの課題セット
 ## 6. 入口
 
 - `/atemplate-mode`: poteto-mode の上に重ねる入口。プレイブックの選び方と作業の流れは pstack に任せ、各工程で読む公式ページと、完了の前に通す検証を足す。
-- `atemplate doctor`: 最初に Next.js・React・Node・reactive-state・Upwind の版を確かめ、対応していなければ止める（reactive-state は Next.js 16 App Router + Turbopack + Cache Components、React 19.3、Node 24.15 以上）。pstack の有無と管理ファイルの改変も見る。
+- `atemplate doctor`: 最初に Next.js・React・Node・reactive-state・Upwind の版を確かめ、対応していなければ止める（reactive-state は Next.js 16 App Router + Turbopack + Cache Components、React 19.3、Node 24.15 以上）。アプリに置いた pstack と管理ファイルの改変も見る。
 - `worker.md`: pstack と同じく、サブエージェントにも規則が届くようにする。
 
 ## 7. 検証器（packages/verify）
@@ -175,6 +175,7 @@ pstack の create-formal-verification-skill / maintain-formal-verification-skill
 作りながら試して決めたことです。どれも理由を試した結果から書いています。
 
 - **reactive-state の入れ方**: GitHub のコミット指定では入りません。モノレポの package.json が `catalog:` を使い、pnpm が外から解決できないためです。さらに Node は node_modules の下の .ts を動かしません。そこで `atemplate/stack.json` に固定したコミットと中身のハッシュを書き、`preinstall` が `atemplate/vendor/` に取ってきて `link:` でつなぎます。vendor はアプリの git に入れません。atemplate の実行部（cli、verify、oxlint-plugin）も同じ形で入ります。
+- **pstack の入れ方**: 初めはプラグインとして隣に入れてもらう形でした。これをアプリに置く形に変えました。pstack が無い環境では doctor が止まり、版も利用者ごとに違ったためです。reactive-state と同じく `atemplate/stack.json` にコミットと中身のハッシュを書きます。`preinstall` が `atemplate/vendor/pstack` に取ってきます。スキルは `.claude/skills/`（Claude Code）と `.agents/skills/`（Codex ほか）にも置きます。置いたスキルには `*` だけの `.gitignore` を書き、アプリの git には入れません。利用者が置いた同じ名前のスキルには触れません。アプリの外に版の違う pstack があれば doctor が警告します。Cursor が両方の場所を読むかはまだ確かめていません。
 - **Upwind とのつなぎ方**: `next.config.ts` の `adapterPath` に reactive-state のアダプタを書き、`REACTIVE_STATE_PLATFORM_ADAPTER` に Upwind のアダプタを渡します。ビルドは reactive-state、Upwind の順に通り、`.arkor/` が書かれます。dev は authority が要るので `upwind dev` でなく `reactive dev` です。
 - **1 ページの root は 1 つ**: root ごとにイベントの流れを 1 本開くので、root が 3 つのページを同じ人が 2 タブで開くと HTTP/1.1 の接続の上限（6）に当たり、更新が届きませんでした。2 人 × 2 タブの検証で見つけ、`atemplate/one-root-per-page` で止めます。
 - **React Compiler**: `.reactive.tsx` から外しません。生成されたクライアントのコンポーネントにかかっても、2 人 × 2 タブの検証は通りました。

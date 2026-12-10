@@ -13,5 +13,11 @@
     "ref": "68a038d84d5bd34d53fa02a7b06cdea454b86cee",
     "path": "packages/reactive-state",
     "contentHash": "sha256:fac8a459187cdf1391d27ebb9b2872ca3dc1f1b4c160cc07f1cf58f91e1a890e"
+  },
+  "pstack": {
+    "repo": "backnotprop/pstack",
+    "ref": "c1a4e9f5775f9230341c4863b8cbf2be90d668d8",
+    "version": "0.15.51",
+    "contentHash": "sha256:2357f3ca8c8fc6d86ce368090b560a19c0ca2c124c31d51c7cdab147c5d1ead4"
   }
 }

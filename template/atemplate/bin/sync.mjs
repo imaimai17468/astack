@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // atemplate:managed atemplate upgrade が更新する。直すと atemplate doctor が知らせる。
 //
-// atemplate/stack.json に書いたコミットの reactive-state と atemplate の実行部を atemplate/vendor/ に置く。
+// atemplate/stack.json に書いたコミットの reactive-state と pstack と atemplate の実行部を atemplate/vendor/ に置く。
 // package.json の preinstall から動く。依存は持たない。
 //
+// - pstack のスキルは .claude/skills/（Claude Code）と .agents/skills/（Codex ほか）にも置く。
+//   置いたスキルの中に * だけの .gitignore を書き、git には入れない。利用者が置いた同じ名前のスキルには触れない。
 // - reactive-state は npm に無い。GitHub のコミットの tarball から packages/reactive-state を取り出し、
 //   pnpm の catalog: の指定を版に書き換える。中身のハッシュを stack.json と比べる。
 // - Node は node_modules の下の .ts を動かさないので、vendor/ に置いて package.json の link: でつなぐ。
@@ -120,6 +122,76 @@ async function prepareReactiveState(spec) {
   return cached;
 }
 
+async function preparePstack(spec) {
+  const cached = path.join(CACHE, 'vendor', 'pstack', spec.ref);
+  if (existsSync(path.join(cached, 'skills'))) return cached;
+  log(`pstack ${spec.ref.slice(0, 12)} を取ってくる`);
+  const source = await download(spec.repo, spec.ref);
+  const work = mkdtempSync(path.join(tmpdir(), 'atemplate-pstack-'));
+  cpSync(path.join(source, 'skills'), path.join(work, 'skills'), { recursive: true });
+  for (const name of readdirSync(source)) {
+    if (/^(LICENSE|NOTICE)/.test(name) || name === 'plugin.json') cpSync(path.join(source, name), path.join(work, name));
+  }
+  mkdirSync(path.dirname(cached), { recursive: true });
+  renameSync(work, cached);
+  return cached;
+}
+
+/** スキルを置く場所。Claude Code はプロジェクトの .claude/skills/、Codex ほかは .agents/skills/ を読む。 */
+export const SKILL_DIRS = ['.claude/skills', '.agents/skills'];
+
+const MARKER = '.atemplate-source.json';
+
+function readMarker(dir) {
+  try {
+    return JSON.parse(readFileSync(path.join(dir, MARKER), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * from の下のスキルを root の SKILL_DIRS に置く。marker.source が同じものだけを置き直し、上流で消えたものを片付ける。
+ * 利用者が置いた同じ名前のスキルは飛ばし、その場所を返す。
+ */
+export function installSkills(from, root, marker) {
+  const names = readdirSync(from).filter((name) => existsSync(path.join(from, name, 'SKILL.md'))).sort();
+  const text = `${JSON.stringify(marker)}\n`;
+  const skipped = [];
+  for (const dir of SKILL_DIRS) {
+    const target = path.join(root, dir);
+    mkdirSync(target, { recursive: true });
+    for (const name of readdirSync(target)) {
+      if (readMarker(path.join(target, name))?.source === marker.source && !names.includes(name)) {
+        rmSync(path.join(target, name), { recursive: true, force: true });
+      }
+    }
+    for (const name of names) {
+      const to = path.join(target, name);
+      if (existsSync(to) && readMarker(to)?.source !== marker.source) {
+        skipped.push(`${dir}/${name}`);
+        continue;
+      }
+      if (existsSync(path.join(to, MARKER)) && readFileSync(path.join(to, MARKER), 'utf8') === text) continue;
+      rmSync(to, { recursive: true, force: true });
+      cpSync(path.join(from, name), to, { recursive: true });
+      writeFileSync(path.join(to, '.gitignore'), '*\n');
+      writeFileSync(path.join(to, MARKER), text);
+    }
+  }
+  return skipped;
+}
+
+function checkHash(name, spec, dir) {
+  const hash = contentHash(dir);
+  if (spec.contentHash !== undefined && spec.contentHash !== hash) {
+    throw new Error(
+      `${name} ${spec.ref} の中身が atemplate/stack.json の contentHash と違う。\n  期待 ${spec.contentHash}\n  実際 ${hash}\n取り直すには ${dir} を消す。`,
+    );
+  }
+  return hash;
+}
+
 async function prepareAtemplate(spec) {
   const local = process.env.ATEMPLATE_LOCAL;
   if (local !== undefined && local !== '') return path.resolve(local);
@@ -134,15 +206,14 @@ async function prepareAtemplate(spec) {
   return cached;
 }
 
-function place(from, to, marker) {
-  const markerFile = path.join(to, '.atemplate-source.json');
+const withoutTests = (file) => !file.split(path.sep).includes('node_modules') && !file.split(path.sep).includes('test');
+
+function place(from, to, marker, filter = withoutTests) {
+  const markerFile = path.join(to, MARKER);
   if (existsSync(markerFile) && readFileSync(markerFile, 'utf8') === `${JSON.stringify(marker)}\n`) return false;
   rmSync(to, { recursive: true, force: true });
   mkdirSync(path.dirname(to), { recursive: true });
-  cpSync(from, to, {
-    recursive: true,
-    filter: (file) => !file.split(path.sep).includes('node_modules') && !file.split(path.sep).includes('test'),
-  });
+  cpSync(from, to, { recursive: true, filter });
   writeFileSync(markerFile, `${JSON.stringify(marker)}\n`);
   return true;
 }
@@ -152,14 +223,21 @@ async function main() {
   const stack = JSON.parse(readFileSync(STACK, 'utf8'));
 
   const reactiveState = await prepareReactiveState(stack.reactiveState);
-  const hash = contentHash(reactiveState);
-  if (stack.reactiveState.contentHash !== undefined && stack.reactiveState.contentHash !== hash) {
-    throw new Error(
-      `reactive-state ${stack.reactiveState.ref} の中身が atemplate/stack.json の contentHash と違う。\n  期待 ${stack.reactiveState.contentHash}\n  実際 ${hash}\n取り直すには ${path.join(CACHE, 'vendor', 'reactive-state', stack.reactiveState.ref)} を消す。`,
-    );
-  }
+  const hash = checkHash('reactive-state', stack.reactiveState, reactiveState);
   if (place(reactiveState, path.join(VENDOR, 'reactive-state'), { ref: stack.reactiveState.ref, contentHash: hash })) {
     log(`atemplate/vendor/reactive-state を ${stack.reactiveState.ref.slice(0, 12)} にした`);
+  }
+
+  if (stack.pstack !== undefined) {
+    const pstack = await preparePstack(stack.pstack);
+    const pstackHash = checkHash('pstack', stack.pstack, pstack);
+    const vendored = path.join(VENDOR, 'pstack');
+    if (place(pstack, vendored, { ref: stack.pstack.ref, contentHash: pstackHash }, () => true)) {
+      log(`atemplate/vendor/pstack を ${stack.pstack.ref.slice(0, 12)} にした`);
+    }
+    const version = JSON.parse(readFileSync(path.join(vendored, 'plugin.json'), 'utf8')).version;
+    const skipped = installSkills(path.join(vendored, 'skills'), ROOT, { source: 'pstack', ref: stack.pstack.ref, version });
+    for (const where of skipped) log(`${where} は利用者のものなので pstack で置き換えなかった`);
   }
 
   const atemplate = await prepareAtemplate(stack.atemplate);

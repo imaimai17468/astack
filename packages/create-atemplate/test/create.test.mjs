@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
 import { copyTemplate } from '../index.mjs';
-import { contentHash, readCatalogs, rewriteCatalog } from '../../../template/atemplate/bin/sync.mjs';
+import { SKILL_DIRS, contentHash, installSkills, readCatalogs, rewriteCatalog } from '../../../template/atemplate/bin/sync.mjs';
 
 const REPO = path.resolve(import.meta.dirname, '..', '..', '..');
 
@@ -51,4 +51,59 @@ test('雛形の形式検証の期待は formal/ のものと同じ', () => {
     readFileSync(path.join(REPO, 'template', '.atemplate', 'formal.expect.json'), 'utf8'),
     readFileSync(path.join(REPO, 'formal', 'app', 'template.expect.json'), 'utf8'),
   );
+});
+
+function pstackSource() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'atemplate-pstack-'));
+  for (const name of ['poteto-mode', 'tdd']) {
+    mkdirSync(path.join(dir, name), { recursive: true });
+    writeFileSync(path.join(dir, name, 'SKILL.md'), `---\nname: ${name}\n---\n`);
+  }
+  mkdirSync(path.join(dir, 'tdd', 'scripts', 'test'), { recursive: true });
+  writeFileSync(path.join(dir, 'tdd', 'scripts', 'test', 'run.sh'), 'echo');
+  mkdirSync(path.join(dir, 'not-a-skill'));
+  return dir;
+}
+
+test('pstack のスキルを Claude Code と Codex の場所に置き、git には入れない', () => {
+  const source = pstackSource();
+  const app = mkdtempSync(path.join(tmpdir(), 'atemplate-app-'));
+  const skipped = installSkills(source, app, { source: 'pstack', ref: 'r1', version: '1.0.0' });
+  assert.deepEqual(skipped, []);
+  for (const dir of SKILL_DIRS) {
+    assert.deepEqual(readdirSync(path.join(app, dir)).sort(), ['poteto-mode', 'tdd']);
+    assert.equal(readFileSync(path.join(app, dir, 'tdd', '.gitignore'), 'utf8'), '*\n');
+    assert.ok(existsSync(path.join(app, dir, 'tdd', 'scripts', 'test', 'run.sh')));
+    assert.deepEqual(JSON.parse(readFileSync(path.join(app, dir, 'poteto-mode', '.atemplate-source.json'), 'utf8')), { source: 'pstack', ref: 'r1', version: '1.0.0' });
+  }
+});
+
+test('利用者が置いた同じ名前のスキルには触れない', () => {
+  const source = pstackSource();
+  const app = mkdtempSync(path.join(tmpdir(), 'atemplate-app-'));
+  mkdirSync(path.join(app, '.claude', 'skills', 'tdd'), { recursive: true });
+  writeFileSync(path.join(app, '.claude', 'skills', 'tdd', 'SKILL.md'), 'mine');
+  const skipped = installSkills(source, app, { source: 'pstack', ref: 'r1', version: '1.0.0' });
+  assert.deepEqual(skipped, ['.claude/skills/tdd']);
+  assert.equal(readFileSync(path.join(app, '.claude', 'skills', 'tdd', 'SKILL.md'), 'utf8'), 'mine');
+  assert.ok(existsSync(path.join(app, '.agents', 'skills', 'tdd', '.atemplate-source.json')));
+});
+
+test('ref が変わったら置き直し、上流で消えたスキルを片付ける', () => {
+  const source = pstackSource();
+  const app = mkdtempSync(path.join(tmpdir(), 'atemplate-app-'));
+  mkdirSync(path.join(app, '.claude', 'skills', 'mine'), { recursive: true });
+  installSkills(source, app, { source: 'pstack', ref: 'r1', version: '1.0.0' });
+  rmSync(path.join(source, 'tdd'), { recursive: true });
+  writeFileSync(path.join(source, 'poteto-mode', 'SKILL.md'), 'v2');
+  installSkills(source, app, { source: 'pstack', ref: 'r2', version: '2.0.0' });
+  assert.deepEqual(readdirSync(path.join(app, '.claude', 'skills')).sort(), ['mine', 'poteto-mode']);
+  assert.equal(readFileSync(path.join(app, '.claude', 'skills', 'poteto-mode', 'SKILL.md'), 'utf8'), 'v2');
+});
+
+test('雛形は pstack の版とコミットを固定している', () => {
+  const stack = JSON.parse(readFileSync(path.join(REPO, 'template', 'atemplate', 'stack.json'), 'utf8'));
+  assert.equal(stack.pstack.repo, 'backnotprop/pstack');
+  assert.match(stack.pstack.ref, /^[0-9a-f]{40}$/);
+  assert.match(stack.pstack.contentHash, /^sha256:[0-9a-f]{64}$/);
 });

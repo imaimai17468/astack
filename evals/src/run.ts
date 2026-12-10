@@ -22,7 +22,8 @@ import { TASKS, type Grade, type GradeTools } from './tasks.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 const CACHE = process.env.ATEMPLATE_CACHE ?? path.join(homedir(), '.cache', 'atemplate');
-const PSTACK_REF = 'c1a4e9f';
+/** 雛形のアプリに置くのと同じ pstack。 */
+const PSTACK_REF = (JSON.parse(readFileSync(path.join(ROOT, 'template', 'atemplate', 'stack.json'), 'utf8')) as { pstack: { ref: string } }).pstack.ref;
 
 export type Arm = 'plain' | 'pstack' | 'atemplate';
 
