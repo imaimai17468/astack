@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { copyTemplate } from '../index.mjs';
+import { checkManagedList, copyTemplate } from '../index.mjs';
 import { SKILL_DIRS, contentHash, installSkills, readCatalogs, rewriteCatalog } from '../../../template/atemplate/bin/sync.mjs';
 
 const REPO = path.resolve(import.meta.dirname, '..', '..', '..');
@@ -106,4 +106,20 @@ test('テンプレートは pstack のバージョンとコミットを固定し
   assert.equal(stack.pstack.repo, 'backnotprop/pstack');
   assert.match(stack.pstack.ref, /^[0-9a-f]{40}$/);
   assert.match(stack.pstack.contentHash, /^sha256:[0-9a-f]{64}$/);
+});
+
+test('テンプレートの利用者所有でないファイルはすべて managed.json に記載されている', () => {
+  assert.deepEqual(checkManagedList(path.join(REPO, 'template')), { unlisted: [], missing: [] });
+});
+
+test('managed.json の記載漏れと、存在しないファイルの記載を検出する', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'atemplate-managed-'));
+  mkdirSync(path.join(dir, 'atemplate', 'rules'), { recursive: true });
+  mkdirSync(path.join(dir, 'src'), { recursive: true });
+  writeFileSync(path.join(dir, 'atemplate', 'managed.json'), JSON.stringify({ files: ['atemplate/rules/a.md', 'gone.config.ts'] }));
+  writeFileSync(path.join(dir, 'atemplate', 'rules', 'a.md'), '');
+  writeFileSync(path.join(dir, 'atemplate', 'rules', 'b.md'), '');
+  writeFileSync(path.join(dir, 'src', 'page.tsx'), '');
+  writeFileSync(path.join(dir, 'package.json'), '{}');
+  assert.deepEqual(checkManagedList(dir), { unlisted: ['atemplate/rules/b.md'], missing: ['gone.config.ts'] });
 });
