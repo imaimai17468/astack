@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
+import ts from 'typescript';
+
 import { applyVariant, FIXTURE_VARIANTS } from '../src/app-model/fixture-variants.ts';
-import { type AppExpectation, generateAppModel } from '../src/app-model/generate.ts';
+import { type AppExpectation, generateAppModel, propertiesOf, readExpectation } from '../src/app-model/generate.ts';
+import { TEMPLATE_VARIANTS } from '../src/app-model/template-variants.ts';
 import { tlaString, UnsupportedError } from '../src/app-model/translate.ts';
 
 const DB = `import { boolean, database, table, text } from '@arkorlab/reactive-state/server';
@@ -308,4 +311,53 @@ test('FVSA: サーバー操作の最後の文が db への書き込みでなけ�
 test('FVSA: roles の役割が 4 つでなければ止める', () => {
   const { none: _none, ...three } = FVSA_EXPECT.roles ?? {};
   assert.throws(() => generateAppModel({ srcDir: fvsaApp(), expectation: { ...FVSA_EXPECT, roles: three as NonNullable<AppExpectation['roles']> } }), /4 つにする/);
+});
+
+const REPO = path.join(import.meta.dirname, '..', '..');
+const TEMPLATE_SRC = path.join(REPO, 'template', 'src');
+const TEMPLATE_EXPECT = readExpectation(path.join(REPO, 'formal', 'app', 'astack-template.expect.json'));
+
+test('雛形: setter とサーバー操作の書き込みをすべて見つける', () => {
+  const model = generateAppModel({ srcDir: TEMPLATE_SRC, expectation: TEMPLATE_EXPECT });
+  assert.deepEqual(model.covered.map((write) => `${write.component} ${write.table}.${write.field} <- ${write.guards.join(',')}`), [
+    'MemberEditor memberships.canEdit <- assertCanManageMembership',
+    'ProjectNote projects.note <- assertOwnsProject',
+    'TodoEditor todos.title <- assertCanEditTodo',
+    'TodoEditor todos.done <- assertCanEditTodo',
+    'createTodo todos.(insert) <- assertCanEdit',
+    'deleteTodo todos.(delete) <- assertCanEdit',
+  ]);
+  // verify.json の matrix の利用者 (guest はサインインしないので書き込みを持たない)。
+  assert.deepEqual(model.users, ['alice', 'bob', 'carol']);
+});
+
+test('雛形: 壊し方はどれも今の雛形にちょうど 1 回当たる', () => {
+  for (const variant of TEMPLATE_VARIANTS) {
+    const [text] = Object.values(applyVariant(TEMPLATE_SRC, variant));
+    assert.ok(text !== undefined, variant.id);
+    assert.ok(propertiesOf(TEMPLATE_EXPECT).includes(variant.invariant), variant.id);
+  }
+});
+
+test('雛形: 期待の roles は oracle のテストの TABLE と同じ', () => {
+  const file = path.join(TEMPLATE_SRC, 'domain', 'authz.oracle.test.ts');
+  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+  let table: Record<string, Record<string, boolean>> | null = null;
+  const visit = (node: ts.Node): void => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === 'TABLE' && node.initializer !== undefined && ts.isObjectLiteralExpression(node.initializer)) {
+      table = {};
+      for (const role of node.initializer.properties) {
+        if (!ts.isPropertyAssignment(role) || !ts.isObjectLiteralExpression(role.initializer)) continue;
+        const row: Record<string, boolean> = {};
+        for (const cell of role.initializer.properties) {
+          if (ts.isPropertyAssignment(cell)) row[cell.name.getText()] = cell.initializer.kind === ts.SyntaxKind.TrueKeyword;
+        }
+        table[role.name.getText()] = row;
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  assert.ok(table !== null, 'authz.oracle.test.ts に TABLE が無い');
+  assert.deepEqual(table, TEMPLATE_EXPECT.roles);
 });
