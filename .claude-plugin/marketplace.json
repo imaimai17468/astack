@@ -1,0 +1,12 @@
+{
+  "name": "astack",
+  "owner": { "name": "imaimai17468" },
+  "plugins": [
+    {
+      "name": "astack",
+      "source": "./",
+      "description": "Arkor の reactive-state と Upwind で作るアプリ向けのスキル集。pstack の上で動く。",
+      "version": "0.1.0"
+    }
+  ]
+}

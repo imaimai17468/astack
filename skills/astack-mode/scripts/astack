@@ -1,0 +1,8 @@
+#!/bin/sh
+# astack の CLI。依存が無ければ最初に入れる。
+set -e
+DIR=$(cd "$(dirname "$0")" && pwd)
+if [ ! -d "$DIR/node_modules/playwright-core" ]; then
+  (cd "$DIR" && npm ci --silent --no-audit --no-fund >&2)
+fi
+exec node --disable-warning=ExperimentalWarning "$DIR/src/cli.ts" "$@"
