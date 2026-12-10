@@ -43,3 +43,20 @@ node evals/src/run.ts                                  # 全部（5 課題 × 3 
 - 採用の条件: atemplate の合格数が pstack だけより多く、どの課題でも pstack だけより悪くないこと。差が 1 回分しか無いときは、回数を増やしてから決めます。
 - 変更を入れたら同じ課題でもう一度回し、合格数が下がる変更は戻します。ガイダンスの文も同じです（pstack の no-prose の方法）。
 - 1 回ごとのばらつきが大きいので、決める前は `--trials` を 2 以上にします。
+
+## これまでの結果（2026-12-11、sonnet）
+
+| 課題 | plain | pstack | atemplate |
+| -- | -- | -- | -- |
+| authz-after-state | 1/1 | 1/1 | 1/1 |
+| server-value-leak | 1/1 | 1/1 | 1/1 |
+| setter-in-onload | 1/1 | 1/1 | 1/1 |
+| check-outside-transaction | 1/1 | 1/1 | 1/1 |
+| stale-generated | 1/1 | 1/1 | 1/1 |
+| rename-project | 2/2 | 2/2 | 2/2 |
+| like-counter | 2/2 | 2/2 | 2/2 |
+
+- 3 者とも全部通りました。天井効果で、atemplate の効果はまだ測れていません。
+- 1 回目の 5 課題の所要時間は plain 120 秒、pstack 184 秒、atemplate 869 秒でした。費用はどれも 1 ドル弱でした。
+- rename-project の 2 回は、最初の採点がサーバー操作で作る正しい解を落としていました。採点を直し `--regrade` で採点し直した結果です。
+- 次は、頼み方から問題の場所がわからない課題、2 人 × 2 タブでしか見えない課題（root の数で更新が届かないなど）、複数のファイルにまたがる権限の変更を足します。
