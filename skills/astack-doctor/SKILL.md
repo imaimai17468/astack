@@ -7,11 +7,11 @@ disable-model-invocation: true
 # astack doctor
 
 ```sh
-<astack-mode>/scripts/astack doctor --app <アプリのルート>
-<astack-mode>/scripts/astack doctor --app <アプリのルート> --json
+pnpm exec astack doctor
+pnpm exec astack doctor --json
 ```
 
-`<astack-mode>` は `../astack-mode` です。最初の実行で CLI の依存を入れます。
+CLI は create-astack で作ったアプリに入っています。ほかのアプリでは astack のリポジトリで `pnpm astack doctor --app <アプリ>` を動かします。
 
 ## 確かめること
 
@@ -25,7 +25,7 @@ disable-model-invocation: true
 | 構成 | App Router でない。pages がある。pageExtensions を変えている。cacheComponents が false。webpack で動かす |
 | pstack | 見つからない。0.15.51 以外は警告 |
 
-対応する版の表は `../astack-mode/scripts/src/support.ts` にあります。版を上げるときはここを直してテストを足します。
+対応する版の表は astack のリポジトリの `packages/verify/src/support.ts` にあります。版を上げるときはここを直してテストを足します。
 
 ## 結果の使い方
 

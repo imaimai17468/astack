@@ -6,13 +6,13 @@ disable-model-invocation: true
 
 # astack mode
 
-このファイルのあるフォルダを `<astack>` と書きます。astack のほかのスキルは `<astack>/../<name>/SKILL.md` にあります。CLI は `<astack>/scripts/astack` です。
+このファイルのあるフォルダを `<astack>` と書きます。astack のほかのスキルは `<astack>/../<name>/SKILL.md` にあります。CLI はアプリの `pnpm exec astack` です。create-astack で作っていないアプリでは astack のリポジトリで `pnpm astack <command> --app <アプリ>` を動かします。
 
 astack-mode は pstack の poteto-mode に足すものだけを書いています。プレイブックの選び方と作業の流れとサブエージェントの決まりは poteto-mode に従います。
 
 ## 始める前に
 
-1. `<astack>/scripts/astack doctor --app <アプリのルート>` を動かします。FAIL があれば直します。直せないものはオペレーターに伝えて止まります。
+1. `pnpm exec astack doctor` を動かします。FAIL があれば直します。直せないものはオペレーターに伝えて止まります。
 2. doctor が見つけた poteto-mode の SKILL.md を全部読みます。以降はその規則で進めます。
 3. doctor が出した raw URL をドキュメントの根にします。記憶や別の版のページで書きません。
 

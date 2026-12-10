@@ -5,7 +5,6 @@ import { evidence } from './browser.ts';
 import { buildWithSourceMaps, formatBundle, loadRules, scanStatic } from './bundle.ts';
 import { formatLimits, runLimits } from './limits.ts';
 import { formatMatrix, runMatrix } from './matrix.ts';
-import { doctor } from './doctor.ts';
 import { checkRefusals, formatRefusals } from './refusals.ts';
 import { formatTwoUsers, runTwoUsers } from './two-users.ts';
 
@@ -16,6 +15,8 @@ export interface VerifyContext {
   readonly out: string;
   readonly only: string | undefined;
   readonly options: Readonly<Record<string, string | boolean | string[] | undefined>>;
+  /** 入っている reactive-state の版のドキュメントの根。doctor が決める。 */
+  readonly docsBase: string;
 }
 
 export interface Outcome {
@@ -76,9 +77,8 @@ export const VERIFIERS: Record<string, Verifier> = {
     async run(context) {
       const base = typeof context.options.base === 'string' ? context.options.base : null;
       const result = checkRefusals(context.app, base);
-      const docs = doctor({ app: context.app }).docs.reactiveState?.base ?? 'https://raw.githubusercontent.com/arkorlab/reactive-state/main/docs/';
       evidence(path.join(context.out, 'refusals')).json('result.json', result);
-      return { ok: result.ok, text: formatRefusals(result, docs), data: result };
+      return { ok: result.ok, text: formatRefusals(result, context.docsBase), data: result };
     },
   },
 };

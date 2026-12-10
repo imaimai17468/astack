@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 
 import { atLeast, parseVersion, sameMinor } from './semver.ts';
-import { SUPPORT } from './support.ts';
+import { SUPPORT } from '@astack/verify';
 
 export type Status = 'ok' | 'warn' | 'fail' | 'skip';
 
