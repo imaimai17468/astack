@@ -28,11 +28,12 @@ jobs:
           SHA=$(git ls-remote https://github.com/arkorlab/reactive-state.git refs/heads/main | cut -f1)
           echo "REACTIVE_STATE_SHA=$SHA" >> "$GITHUB_ENV"
           echo "reactive-state main: $SHA（atemplate が確かめたのは $(node -e "console.log(JSON.parse(require('fs').readFileSync('template/atemplate/stack.json')).reactiveState.ref)")）" >> "$GITHUB_STEP_SUMMARY"
-      - run: git clone --depth 1 https://github.com/backnotprop/pstack.git ~/.agents/skills/pstack
-      - name: 雛形を作り reactive-state を main にする
+      - name: pstack の main のコミット
+        run: echo "PSTACK_SHA=$(git ls-remote https://github.com/backnotprop/pstack.git refs/heads/main | cut -f1)" >> "$GITHUB_ENV"
+      - name: 雛形を作り reactive-state と pstack を main にする
         run: |
           node packages/create-atemplate/index.mjs "$APP" --local . --skip-install --no-git
-          node -e "const f='$APP/atemplate/stack.json';const s=JSON.parse(require('fs').readFileSync(f));s.reactiveState.ref=process.env.REACTIVE_STATE_SHA;delete s.reactiveState.contentHash;require('fs').writeFileSync(f,JSON.stringify(s,null,2)+'\n')"
+          node -e "const f='$APP/atemplate/stack.json';const s=JSON.parse(require('fs').readFileSync(f));s.reactiveState.ref=process.env.REACTIVE_STATE_SHA;delete s.reactiveState.contentHash;s.pstack.ref=process.env.PSTACK_SHA;delete s.pstack.contentHash;delete s.pstack.version;require('fs').writeFileSync(f,JSON.stringify(s,null,2)+'\n')"
           cd "$APP"
           ATEMPLATE_LOCAL="$GITHUB_WORKSPACE" node atemplate/bin/sync.mjs
           ATEMPLATE_LOCAL="$GITHUB_WORKSPACE" pnpm install

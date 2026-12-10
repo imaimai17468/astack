@@ -23,7 +23,7 @@ CLI は create-atemplate で作ったアプリに入っています。ほかの�
 | reactive-state | 入っているコミットがわからなければ警告し main を読む |
 | Upwind | パッケージの版がそろっていない。0.4.0 のアダプタで Next.js 16.5 以上 |
 | 構成 | App Router でない。pages がある。pageExtensions を変えている。cacheComponents が false。webpack で動かす |
-| pstack | 見つからない。0.15.51 以外は警告 |
+| pstack | `.claude/skills` か `.agents/skills` の pstack が `atemplate/stack.json` のコミットでない。アプリの外に版の違う pstack があれば警告。`stack.json` に pstack が無い古いアプリでは、見つからなければ止め、0.15.51 以外は警告 |
 | 管理ファイル | 無ければ止める。直されていれば警告（`atemplate/manifest.json` のハッシュと比べる） |
 | vendor | `atemplate/vendor/reactive-state` が `atemplate/stack.json` のコミットでなければ止める |
 | ルール | `atemplate/rules` の書き出しが古ければ警告 |

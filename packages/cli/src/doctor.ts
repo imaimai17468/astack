@@ -39,6 +39,7 @@ export interface DoctorOptions {
 interface StackFile {
   readonly atemplate?: { readonly ref?: string };
   readonly reactiveState?: { readonly ref?: string; readonly contentHash?: string };
+  readonly pstack?: { readonly ref?: string; readonly version?: string };
 }
 
 interface Manifest {
@@ -226,22 +227,26 @@ function checkProject(app: string): Check[] {
   return checks;
 }
 
-const PSTACK_ROOTS = (home: string, app: string): string[] => [
+const HOME_PSTACK_ROOTS = (home: string): string[] => [
   path.join(home, '.claude', 'plugins'),
   path.join(home, '.cursor', 'plugins'),
   path.join(home, '.claude', 'skills'),
   path.join(home, '.agents', 'skills'),
   path.join(home, '.codex', 'skills'),
   path.join(home, '.pi', 'agent', 'skills'),
+];
+
+const PSTACK_ROOTS = (home: string, app: string): string[] => [
+  ...HOME_PSTACK_ROOTS(home),
   path.join(app, '.claude', 'skills'),
   path.join(app, '.agents', 'skills'),
   path.join(app, '.cursor', 'skills'),
 ];
 
 /** poteto-mode/SKILL.md を探す。浅い順に見て最初のものを返す。 */
-export function findPstack(home: string, app: string): { path: string; version: string | null } | null {
+export function findPstack(home: string, app: string, roots = PSTACK_ROOTS(home, app)): { path: string; version: string | null } | null {
   const maxDepth = 7;
-  for (const root of PSTACK_ROOTS(home, app)) {
+  for (const root of roots) {
     const queue: Array<[string, number]> = [[root, 0]];
     while (queue.length > 0) {
       const [dir, depth] = queue.shift() as [string, number];
@@ -279,6 +284,45 @@ function pstackVersion(skillDir: string): string | null {
     dir = path.dirname(dir);
   }
   return null;
+}
+
+/** pstack のスキルを置く場所。atemplate/bin/sync.mjs の SKILL_DIRS と同じ。 */
+const APP_SKILL_DIRS = ['.claude/skills', '.agents/skills'] as const;
+
+/** stack.json に pstack があれば、sync.mjs がアプリに置いたものを見る。無ければ null。 */
+function checkVendoredPstack(app: string, home: string): { check: Check; pstack: DoctorReport['pstack'] } | null {
+  const spec = readJson<StackFile>(path.join(app, 'atemplate', 'stack.json'))?.pstack;
+  if (spec?.ref === undefined) return null;
+  const ref = spec.ref;
+  const version = spec.version ?? null;
+  const stale = APP_SKILL_DIRS.filter(
+    (dir) => readJson<{ source?: string; ref?: string }>(path.join(app, dir, 'poteto-mode', '.atemplate-source.json'))?.ref !== ref,
+  );
+  const pstack = { path: path.join(app, APP_SKILL_DIRS[0], 'poteto-mode', 'SKILL.md'), version };
+  if (stale.length > 0) {
+    return {
+      pstack,
+      check: {
+        id: 'pstack',
+        status: 'fail',
+        message: `${stale.join(', ')} の pstack が stack.json の ${ref.slice(0, 12)} でない`,
+        fix: 'pnpm install を動かす。preinstall が pstack のスキルを置き直す。',
+      },
+    };
+  }
+  const outside = findPstack(home, app, HOME_PSTACK_ROOTS(home));
+  if (outside !== null && outside.version !== version) {
+    return {
+      pstack,
+      check: {
+        id: 'pstack',
+        status: 'warn',
+        message: `アプリの pstack は ${version ?? '版不明'}。ほかに ${outside.version ?? '版不明'} がある（${outside.path}）`,
+        fix: '同じ名前のスキルが 2 つ見える。アプリの外の pstack を外すか、同じ版にする。',
+      },
+    };
+  }
+  return { pstack, check: { id: 'pstack', status: 'ok', message: `${version ?? '版不明'}（アプリに置いたもの、${ref.slice(0, 12)}）` } };
 }
 
 export function doctor(options: DoctorOptions): DoctorReport {
@@ -339,6 +383,11 @@ export function doctor(options: DoctorOptions): DoctorReport {
     );
   }
 
+  const vendored = checkVendoredPstack(app, home);
+  if (vendored !== null) {
+    checks.push(vendored.check);
+    return { app, checks, installed, docs: { reactiveState: reactiveDocs.docs, upwind: upwind.docs }, pstack: vendored.pstack };
+  }
   const pstack = findPstack(home, app);
   if (pstack === null) {
     checks.push({

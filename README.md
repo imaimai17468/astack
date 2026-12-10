@@ -36,12 +36,13 @@ pnpm atemplate verify     # 検証を全部回す
 
 - Next.js 16.4.5、React 19.3.1、Upwind 0.4.0、reactive-state（固定したコミット）を確かめた版で固定しています。
 - reactive-state は npm に無いので、`atemplate/stack.json` に書いたコミットを `pnpm install` の前に `atemplate/vendor/` へ取ってきます。中身のハッシュも確かめます。
+- pstack も同じ形で入ります。スキルは `.claude/skills/` と `.agents/skills/` に置き、アプリの git には入れません。
 - 書き出したもの（`src/` など）はアプリのものです。管理ファイル（`atemplate/managed.json`）だけを `pnpm atemplate upgrade` が 3-way マージで追従させます。
 - Chromium が無いと画面の検証は止まります。`node node_modules/playwright-core/cli.js install chromium` で入れます。
 
 ## スキルを入れる
 
-pstack を先に入れます。atemplate は pstack を写さず、名前で呼びます。
+作ったアプリには pstack が入っています。別に入れる必要はありません。atemplate のスキルはプラグインとして入れます。アプリの外でも pstack を使うときは、次の pstack の列で入れます。
 
 | ハーネス | pstack | atemplate |
 | -- | -- | -- |
