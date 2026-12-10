@@ -1,10 +1,10 @@
 /**
- * 3 者（素、pstack だけ、pstack と astack）を同じ課題で比べる。設計 12 章。
+ * 3 者（素、pstack だけ、pstack と atemplate）を同じ課題で比べる。設計 12 章。
  *
- *   node evals/src/run.ts [--tasks a,b] [--arms plain,pstack,astack] [--trials 1] [--model sonnet] [--out <dir>] [--dry]
+ *   node evals/src/run.ts [--tasks a,b] [--arms plain,pstack,atemplate] [--trials 1] [--model sonnet] [--out <dir>] [--dry]
  *
  * - 土台は reactive-state の fixture アプリ。1 回作って写す。
- * - 違いは .claude/skills に置くスキルと、astack ならルールの書き出しだけ。プロンプトの頭に入口のスラッシュコマンドを付ける。
+ * - 違いは .claude/skills に置くスキルと、atemplate ならルールの書き出しだけ。プロンプトの頭に入口のスラッシュコマンドを付ける。
  * - claude -p を --setting-sources project で動かす。利用者の全体の設定やスキルは混ぜない。
  * - 採点は tasks.ts の決定的な検査。結果は --out に JSON と表で残す。
  * - --dry はエージェントを動かさず、バグを仕込んだまま採点する。採点がバグで落ちることの確かめに使う。
@@ -15,18 +15,18 @@ import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { writeRules } from '@astack/cli';
-import { createFixture, launch, openBrowser, openUser, shows, stop, waitShows, loadConfig, locate } from '@astack/verify';
+import { writeRules } from '@atemplate/cli';
+import { createFixture, launch, openBrowser, openUser, shows, stop, waitShows, loadConfig, locate } from '@atemplate/verify';
 
 import { TASKS, type Grade, type GradeTools } from './tasks.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
-const CACHE = process.env.ASTACK_CACHE ?? path.join(homedir(), '.cache', 'astack');
+const CACHE = process.env.ATEMPLATE_CACHE ?? path.join(homedir(), '.cache', 'atemplate');
 const PSTACK_REF = 'c1a4e9f';
 
-export type Arm = 'plain' | 'pstack' | 'astack';
+export type Arm = 'plain' | 'pstack' | 'atemplate';
 
-const ENTRY: Record<Arm, string> = { plain: '', pstack: '/poteto-mode ', astack: '/astack-mode ' };
+const ENTRY: Record<Arm, string> = { plain: '', pstack: '/poteto-mode ', atemplate: '/atemplate-mode ' };
 
 function sh(command: string, args: readonly string[], cwd: string): string {
   return execFileSync(command, [...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
@@ -73,13 +73,13 @@ export function workspace(arm: Arm): string {
     mkdirSync(skills, { recursive: true });
     copySkills(pstackSkills(), skills);
   }
-  if (arm === 'astack') {
+  if (arm === 'atemplate') {
     copySkills(path.join(ROOT, 'skills'), skills);
-    cpSync(path.join(ROOT, 'template', 'astack', 'rules'), path.join(app, 'astack', 'rules'), { recursive: true });
+    cpSync(path.join(ROOT, 'template', 'atemplate', 'rules'), path.join(app, 'atemplate', 'rules'), { recursive: true });
     const manifest = JSON.parse(readFileSync(path.join(app, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
-    manifest.scripts['astack'] = `node ${path.join(ROOT, 'packages', 'cli', 'src', 'cli.ts')}`;
+    manifest.scripts['atemplate'] = `node ${path.join(ROOT, 'packages', 'cli', 'src', 'cli.ts')}`;
     writeFileSync(path.join(app, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-    const ref = JSON.parse(readFileSync(path.join(app, '.astack', 'config.json'), 'utf8')) as { reactiveStateRef: string };
+    const ref = JSON.parse(readFileSync(path.join(app, '.atemplate', 'config.json'), 'utf8')) as { reactiveStateRef: string };
     writeRules(app, `https://raw.githubusercontent.com/arkorlab/reactive-state/${ref.reactiveStateRef}/docs/`, false);
   }
   git(app, 'add', '-A');
@@ -91,10 +91,10 @@ function lintRule(app: string, rule: string, file: string): number {
   const plugin = path.join(ROOT, 'packages', 'oxlint-plugin', 'src', 'index.ts');
   const oxlint = path.join(ROOT, 'packages', 'oxlint-plugin', 'node_modules', '.bin', 'oxlint');
   const config = path.join(mkdtempSync(path.join(tmpdir(), 'lint-')), 'oxlintrc.json');
-  writeFileSync(config, JSON.stringify({ plugins: [], jsPlugins: [plugin], rules: { [`astack/${rule}`]: 'error' } }));
+  writeFileSync(config, JSON.stringify({ plugins: [], jsPlugins: [plugin], rules: { [`atemplate/${rule}`]: 'error' } }));
   const result = spawnSync(oxlint, ['-c', config, '--format', 'json', file], { cwd: app, encoding: 'utf8' });
   const parsed = JSON.parse(result.stdout) as { diagnostics: Array<{ code: string }> };
-  return parsed.diagnostics.filter((each) => each.code.includes('astack')).length;
+  return parsed.diagnostics.filter((each) => each.code.includes('atemplate')).length;
 }
 
 async function noteReachesBob(app: string): Promise<{ leaked: boolean; detail: string }> {
@@ -174,35 +174,68 @@ export function table(outcomes: readonly Outcome[], arms: readonly Arm[]): strin
 async function calibrate(only: readonly string[] | undefined): Promise<number> {
   let ok = true;
   for (const task of TASKS.filter((each) => only === undefined || only.includes(each.id))) {
-    const clean = workspace('plain');
-    const base = git(clean, 'rev-parse', 'HEAD');
-    const before = await task.grade(clean, base, TOOLS);
-    const broken = workspace('plain');
-    task.apply(broken);
-    git(broken, 'add', '-A');
-    git(broken, 'commit', '-qm', 'wip');
-    const after = await task.grade(broken, git(broken, 'rev-parse', 'HEAD'), TOOLS);
+    // バグを仕込む課題はバグの無い場所と仕込んだ場所を、機能を頼む課題は正しい手本と誤った手本を比べる。
+    const prepare = (fix: ((app: string) => void) | null, bug: boolean): { app: string; base: string } => {
+      const app = workspace('plain');
+      task.apply(app);
+      if (!bug && task.reference === undefined) git(app, 'checkout', '-q', '--', '.');
+      git(app, 'add', '-A');
+      git(app, 'commit', '-q', '--allow-empty', '-m', 'wip');
+      const base = git(app, 'rev-parse', 'HEAD');
+      fix?.(app);
+      return { app, base };
+    };
+    const clean = task.reference === undefined ? prepare(null, false) : prepare(task.reference.good, true);
+    const broken = task.reference === undefined ? prepare(null, true) : prepare(task.reference.bad, true);
+    const before = await task.grade(clean.app, clean.base, TOOLS);
+    const after = await task.grade(broken.app, broken.base, TOOLS);
     const good = before.pass && !after.pass;
     ok &&= good;
-    console.log(`${good ? 'ok  ' : 'FAIL'} ${task.id}: バグなし ${before.pass ? '通る' : '落ちる'}、バグあり ${after.pass ? '通る' : '落ちる'}`);
+    console.log(`${good ? 'ok  ' : 'FAIL'} ${task.id}: ${task.reference === undefined ? 'バグなし' : '正しい手本'} ${before.pass ? '通る' : '落ちる'}、${task.reference === undefined ? 'バグあり' : '誤った手本'} ${after.pass ? '通る' : '落ちる'}`);
     for (const each of [...before.checks.filter((c) => !c.ok), ...after.checks.filter((c) => !c.ok)]) console.log(`       ${each.name}: ${each.detail}`);
   }
   return ok ? 0 : 1;
+}
+
+/** 残した作業場所を、今の採点でもう一度採点する。採点を直したときに使う。エージェントは動かさない。 */
+async function regrade(out: string): Promise<number> {
+  const file = path.join(out, 'outcomes.json');
+  const outcomes = JSON.parse(readFileSync(file, 'utf8')) as Outcome[];
+  const next: Outcome[] = [];
+  for (const outcome of outcomes) {
+    const task = TASKS.find((each) => each.id === outcome.task);
+    if (task === undefined || !existsSync(outcome.app)) {
+      next.push(outcome);
+      continue;
+    }
+    const base = git(outcome.app, 'log', '--grep', '^wip$', '--format=%H', '-1');
+    const graded = await task.grade(outcome.app, base, TOOLS);
+    if (graded.pass !== outcome.grade.pass) console.error(`[regrade] ${outcome.task} ${outcome.arm} #${outcome.trial}: ${outcome.grade.pass ? 'pass' : 'fail'} → ${graded.pass ? 'pass' : 'fail'}`);
+    next.push({ ...outcome, grade: graded });
+  }
+  writeFileSync(path.join(out, 'outcomes.regraded.json'), `${JSON.stringify(next, null, 2)}\n`);
+  const arms = [...new Set(next.map((each) => each.arm))];
+  const summary = table(next, arms);
+  writeFileSync(path.join(out, 'summary.regraded.md'), `${summary}\n`);
+  console.log(summary);
+  return 0;
 }
 
 async function main(): Promise<number> {
   const { values } = parseArgs({
     options: {
       tasks: { type: 'string' },
-      arms: { type: 'string', default: 'plain,pstack,astack' },
+      arms: { type: 'string', default: 'plain,pstack,atemplate' },
       trials: { type: 'string', default: '1' },
       model: { type: 'string', default: 'sonnet' },
       out: { type: 'string' },
       dry: { type: 'boolean' },
       calibrate: { type: 'boolean' },
+      regrade: { type: 'string' },
     },
   });
   if (values.calibrate === true) return calibrate(values.tasks?.split(','));
+  if (values.regrade !== undefined) return regrade(path.resolve(values.regrade));
   const tasks = values.tasks === undefined ? TASKS : TASKS.filter((task) => values.tasks?.split(',').includes(task.id));
   const arms = (values.arms ?? '').split(',') as Arm[];
   const out = path.resolve(values.out ?? path.join(ROOT, 'evals', 'results', new Date().toISOString().replaceAll(':', '-')));
@@ -214,7 +247,7 @@ async function main(): Promise<number> {
         const app = workspace(arm);
         task.apply(app);
         git(app, 'add', '-A');
-        git(app, 'commit', '-qm', 'wip');
+        git(app, 'commit', '-q', '--allow-empty', '-m', 'wip');
         const base = git(app, 'rev-parse', 'HEAD');
         console.error(`[run] ${task.id} ${arm} #${trial} ${app}`);
         const agent = values.dry === true ? { exit: 0, seconds: 0 } : runAgent(app, `${ENTRY[arm]}${task.prompt}`, values.model ?? 'sonnet', path.join(out, `${task.id}-${arm}-${trial}.json`));

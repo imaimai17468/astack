@@ -16,7 +16,7 @@ import fc from 'fast-check';
 
 import { isBrowserOutput, leaks, type Probe, probeArbitrary, probeSource } from './probe.ts';
 
-const PROBE_FILE = 'components/astack-probe.reactive.tsx';
+const PROBE_FILE = 'components/atemplate-probe.reactive.tsx';
 
 /** 試し方そのものの誤り。漏れとは分ける。 */
 class HarnessError extends Error {}
@@ -54,7 +54,7 @@ export interface PropertyResult {
  * 写しは package の中に置く (typescript などの依存がそこから解ける)。
  */
 export function brokenCompilerCopy(packageDir: string): string {
-  const copy = mkdtempSync(path.join(packageDir, '.astack-broken-src-'));
+  const copy = mkdtempSync(path.join(packageDir, '.atemplate-broken-src-'));
   cpSync(path.join(packageDir, 'src'), copy, { recursive: true });
   const file = path.join(copy, 'compiler', 'reads.ts');
   const text = readFileSync(file, 'utf8');
@@ -69,7 +69,7 @@ export function brokenCompilerCopy(packageDir: string): string {
 }
 
 function application(packageDir: string): { root: string; src: string; out: string; appDir: string } {
-  const root = mkdtempSync(path.join(packageDir, '.astack-formal-app-'));
+  const root = mkdtempSync(path.join(packageDir, '.atemplate-formal-app-'));
   const src = path.join(root, 'src');
   cpSync(path.resolve(packageDir, '../../fixtures/next-project-todo/src'), src, { recursive: true });
   writeFileSync(path.join(root, 'tsconfig.json'), JSON.stringify({
@@ -95,7 +95,7 @@ export async function runCompilerProperty(options: PropertyOptions): Promise<Pro
     writeFileSync(path.join(app.src, PROBE_FILE), source);
     const compiled = compiler.compileApp({ srcDir: app.src, outDir: app.out, appDir: app.appDir, api });
     if (compiled.refusals.length > 0) {
-      const elsewhere = compiled.refusals.filter((refusal) => !refusal.message.includes('astack-probe'));
+      const elsewhere = compiled.refusals.filter((refusal) => !refusal.message.includes('atemplate-probe'));
       if (elsewhere.length > 0) throw new HarnessError(`作った部品以外が拒否された: ${elsewhere[0]?.message}`);
       refused += 1;
       return true;

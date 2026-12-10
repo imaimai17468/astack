@@ -189,7 +189,7 @@ export function buildWithSourceMaps(app: string, log: (line: string) => void): s
 
 /** アプリを一時ディレクトリに写して本番ビルドする。アプリのファイルは変えない。 */
 export function buildCopy(app: string, log: (line: string) => void, options: { readonly sourceMaps: boolean }): string {
-  const root = mkdtempSync(path.join(tmpdir(), 'astack-bundle-'));
+  const root = mkdtempSync(path.join(tmpdir(), 'atemplate-bundle-'));
   const copy = path.join(root, path.basename(app));
   // Turbopack は root の外へのリンクを追わないので node_modules も写す。リンクは書いたまま写す。
   cpSync(app, copy, {
@@ -199,7 +199,7 @@ export function buildCopy(app: string, log: (line: string) => void, options: { r
     filter: (source) => {
       const relative = path.relative(app, source);
       const top = relative.split(path.sep)[0];
-      return !['.next', '.data', '.git', '.arkor', '.upwind'].includes(top ?? '') && !relative.startsWith(`.astack${path.sep}`);
+      return !['.next', '.data', '.git', '.arkor', '.upwind'].includes(top ?? '') && !relative.startsWith(`.atemplate${path.sep}`);
     },
   });
   if (options.sourceMaps) {
@@ -209,7 +209,7 @@ export function buildCopy(app: string, log: (line: string) => void, options: { r
       renameSync(path.join(copy, existing), path.join(copy, `next.config.original${ext}`));
       writeFileSync(
         path.join(copy, `next.config${ext}`),
-        '// @ts-nocheck astack verify bundle が一時コピーにだけ書く。\n' +
+        '// @ts-nocheck atemplate verify bundle が一時コピーにだけ書く。\n' +
           `import original from './next.config.original${ext === '.ts' || ext === '.mts' ? '' : ext}';\n` +
           'export default typeof original === "function"\n' +
           '  ? async (...args) => ({ ...(await original(...args)), productionBrowserSourceMaps: true })\n' +

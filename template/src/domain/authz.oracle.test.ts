@@ -40,7 +40,7 @@ oracleProperty({
     statement:
       "持ち主は読み書きと管理ができる。書けるメンバーは読み書き、読むだけのメンバーは読むだけ、ほかは何もできない。",
     authority:
-      "astack の雛形の権限の表（.astack/verify.json の matrix と同じ）",
+      "atemplate の雛形の権限の表（.atemplate/verify.json の matrix と同じ）",
     limits:
       "人の id は持ち主かどうかだけを変える。プロジェクトの存在は前提にする。",
   },

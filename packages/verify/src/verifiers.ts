@@ -54,7 +54,7 @@ export const VERIFIERS: Record<string, Verifier> = {
       const config = context.config();
       const rules = loadRules(config.raw);
       const dir = context.options.dir;
-      const log = (line: string): void => console.error(`[astack] ${line}`);
+      const log = (line: string): void => console.error(`[atemplate] ${line}`);
       const built = typeof dir === 'string' ? null : buildWithSourceMaps(context.app, log);
       const staticDir = typeof dir === 'string' ? path.resolve(dir) : path.join(built as string, '.next', 'static');
       const result = scanStatic(staticDir, built ?? context.app, rules, context.app);
@@ -86,7 +86,7 @@ export const VERIFIERS: Record<string, Verifier> = {
     summary: 'ルートごとの静的な殻か動的かの期待をビルド結果と比べ、静的な殻のカナリアを調べる',
     async run(context) {
       const config = context.config();
-      const log = (line: string): void => console.error(`[astack] ${line}`);
+      const log = (line: string): void => console.error(`[atemplate] ${line}`);
       const dir = arkorDir(context.app, typeof context.options.dir === 'string' ? context.options.dir : undefined, log);
       const bundle = loadBundle(dir);
       const expected = expectedRoutes(config.raw);
@@ -94,7 +94,7 @@ export const VERIFIERS: Record<string, Verifier> = {
       const findings = [...checkRoutes(bundle, expected), ...scanShells(bundle, dir, needles)];
       const result = { ok: findings.length === 0 && Object.keys(expected).length > 0, findings, dir, routes: Object.fromEntries(routeKinds(bundle)) };
       evidence(path.join(context.out, 'ppr')).json('result.json', result);
-      const text = Object.keys(expected).length === 0 ? `${formatArkor('ppr', result)}\n  routes の期待が無い。.astack/verify.json に書く。` : formatArkor('ppr', result);
+      const text = Object.keys(expected).length === 0 ? `${formatArkor('ppr', result)}\n  routes の期待が無い。.atemplate/verify.json に書く。` : formatArkor('ppr', result);
       return { ok: result.ok, text, data: result };
     },
   },
@@ -102,7 +102,7 @@ export const VERIFIERS: Record<string, Verifier> = {
     summary: '.arkor/ の blob がそろいハッシュが合い、配るファイルに秘密とカナリアとソースマップが無いかを調べる',
     async run(context) {
       const config = context.config();
-      const log = (line: string): void => console.error(`[astack] ${line}`);
+      const log = (line: string): void => console.error(`[atemplate] ${line}`);
       const dir = arkorDir(context.app, typeof context.options.dir === 'string' ? context.options.dir : undefined, log);
       const bundle = loadBundle(dir);
       const needles = needlesFrom(config.raw, loadRules(config.raw), context.app);

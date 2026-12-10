@@ -1,7 +1,7 @@
 /**
  * models/ の cfg から検査の一覧を作る。期待は cfg の先頭の行に書く。
- *   \* astack-formal: expect=pass
- *   \* astack-formal: expect=violation invariant=<名前> kind=broken|finding|reach
+ *   \* atemplate-formal: expect=pass
+ *   \* atemplate-formal: expect=violation invariant=<名前> kind=broken|finding|reach
  * broken は壊した版。finding は今の設計で破れる性質 (報告済みの発見)。reach は経路に届くことの確かめ。
  */
 import { readdirSync, readFileSync } from 'node:fs';
@@ -22,8 +22,8 @@ export interface ModelCheck {
 }
 
 export function parseExpectation(text: string, file: string): Expectation {
-  const line = /^\\\* astack-formal: (.*)$/m.exec(text);
-  if (line === null) throw new Error(`${file}: 先頭に \\* astack-formal: expect=... が無い`);
+  const line = /^\\\* atemplate-formal: (.*)$/m.exec(text);
+  if (line === null) throw new Error(`${file}: 先頭に \\* atemplate-formal: expect=... が無い`);
   const fields = Object.fromEntries((line[1] ?? '').trim().split(/\s+/).map((pair) => pair.split('=') as [string, string]));
   if (fields['expect'] === 'pass') return { result: 'pass' };
   const kind = fields['kind'];

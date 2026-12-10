@@ -14,19 +14,19 @@ interface Diagnostic {
   readonly filename: string;
 }
 
-/** files をアプリの形に置いて oxlint をかけ、astack のルールの結果だけを返す。 */
+/** files をアプリの形に置いて oxlint をかけ、atemplate のルールの結果だけを返す。 */
 function lint(rule: string, files: Record<string, string>, options?: unknown): Diagnostic[] {
-  const root = mkdtempSync(path.join(tmpdir(), 'astack-oxlint-'));
+  const root = mkdtempSync(path.join(tmpdir(), 'atemplate-oxlint-'));
   for (const [file, text] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     writeFileSync(path.join(root, file), text);
   }
-  const config = { plugins: [], jsPlugins: [PLUGIN], rules: { [`astack/${rule}`]: options === undefined ? 'error' : ['error', options] } };
+  const config = { plugins: [], jsPlugins: [PLUGIN], rules: { [`atemplate/${rule}`]: options === undefined ? 'error' : ['error', options] } };
   writeFileSync(path.join(root, '.oxlintrc.json'), JSON.stringify(config));
   const result = spawnSync(OXLINT, ['-c', '.oxlintrc.json', '--format', 'json', 'src'], { cwd: root, encoding: 'utf8' });
   if (result.stdout.trim() === '') throw new Error(`oxlint が何も出さなかった: ${result.stderr}`);
   const parsed = JSON.parse(result.stdout) as { diagnostics: Diagnostic[] };
-  return parsed.diagnostics.filter((each) => each.code.includes('astack'));
+  return parsed.diagnostics.filter((each) => each.code.includes('atemplate'));
 }
 
 const codes = (diagnostics: readonly Diagnostic[]): string[] => diagnostics.map((each) => `${path.basename(each.filename)}`).sort();

@@ -1,5 +1,5 @@
 {
-  "name": "@astack/evals",
+  "name": "@atemplate/evals",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -13,8 +13,8 @@
     "run": "node src/run.ts"
   },
   "dependencies": {
-    "@astack/verify": "workspace:*",
-    "@astack/cli": "workspace:*"
+    "@atemplate/verify": "workspace:*",
+    "@atemplate/cli": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "24.19.5",

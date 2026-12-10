@@ -14,30 +14,30 @@ test('frontmatter の name と description と paths を読む', () => {
   assert.throws(() => parseRule('y.md', '本文だけ'), /frontmatter/);
 });
 
-test('AGENTS.md の astack の段だけを差し替え、ほかの段は残す', () => {
+test('AGENTS.md の atemplate の段だけを差し替え、ほかの段は残す', () => {
   const next = '<!-- BEGIN:nextjs-agent-rules -->\nNext\n<!-- END:nextjs-agent-rules -->\n';
-  const first = mergeAgents(next, '<!-- BEGIN:astack -->\nA\n<!-- END:astack -->');
-  assert.match(first, /nextjs-agent-rules[\s\S]*BEGIN:astack/);
-  const second = mergeAgents(first, '<!-- BEGIN:astack -->\nB\n<!-- END:astack -->');
+  const first = mergeAgents(next, '<!-- BEGIN:atemplate -->\nA\n<!-- END:atemplate -->');
+  assert.match(first, /nextjs-agent-rules[\s\S]*BEGIN:atemplate/);
+  const second = mergeAgents(first, '<!-- BEGIN:atemplate -->\nB\n<!-- END:atemplate -->');
   assert.doesNotMatch(second, /\nA\n/);
   assert.match(second, /\nB\n/);
   assert.match(second, /Next/);
 });
 
 test('各ハーネスの場所に書き出し、R: を版の URL にし、元が消えたら消す', () => {
-  const app = mkdtempSync(path.join(tmpdir(), 'astack-rules-'));
-  mkdirSync(path.join(app, 'astack', 'rules'), { recursive: true });
-  writeFileSync(path.join(app, 'astack', 'rules', 'always.md'), '---\nname: always\ndescription: いつも\n---\n- 先に `R:ai/agents.md` を読む。\n');
-  writeFileSync(path.join(app, 'astack', 'rules', 'app.md'), '---\nname: app\ndescription: app の判断\npaths:\n  - "src/app/**"\n---\n# app\n');
-  assert.deepEqual(writeRules(app, DOCS, true).sort(), ['.claude/rules/astack-app.md', '.cursor/rules/astack-app.mdc', 'AGENTS.md', 'CLAUDE.md']);
+  const app = mkdtempSync(path.join(tmpdir(), 'atemplate-rules-'));
+  mkdirSync(path.join(app, 'atemplate', 'rules'), { recursive: true });
+  writeFileSync(path.join(app, 'atemplate', 'rules', 'always.md'), '---\nname: always\ndescription: いつも\n---\n- 先に `R:ai/agents.md` を読む。\n');
+  writeFileSync(path.join(app, 'atemplate', 'rules', 'app.md'), '---\nname: app\ndescription: app の判断\npaths:\n  - "src/app/**"\n---\n# app\n');
+  assert.deepEqual(writeRules(app, DOCS, true).sort(), ['.claude/rules/atemplate-app.md', '.cursor/rules/atemplate-app.mdc', 'AGENTS.md', 'CLAUDE.md']);
   writeRules(app, DOCS, false);
   assert.deepEqual(writeRules(app, DOCS, true), []);
-  assert.match(readFileSync(path.join(app, '.claude', 'rules', 'astack-app.md'), 'utf8'), /^---\npaths:\n {2}- "src\/app\/\*\*"\n---/);
-  assert.match(readFileSync(path.join(app, '.cursor', 'rules', 'astack-app.mdc'), 'utf8'), /globs: src\/app\/\*\*\nalwaysApply: false/);
+  assert.match(readFileSync(path.join(app, '.claude', 'rules', 'atemplate-app.md'), 'utf8'), /^---\npaths:\n {2}- "src\/app\/\*\*"\n---/);
+  assert.match(readFileSync(path.join(app, '.cursor', 'rules', 'atemplate-app.mdc'), 'utf8'), /globs: src\/app\/\*\*\nalwaysApply: false/);
   const agents = readFileSync(path.join(app, 'AGENTS.md'), 'utf8');
   assert.match(agents, new RegExp(`${DOCS.replaceAll('/', '\\/').replaceAll('.', '\\.')}ai/agents\\.md`));
-  assert.match(agents, /`src\/app\/\*\*` → `astack\/rules\/app\.md`/);
+  assert.match(agents, /`src\/app\/\*\*` → `atemplate\/rules\/app\.md`/);
   assert.equal(readFileSync(path.join(app, 'CLAUDE.md'), 'utf8'), '@AGENTS.md\n');
-  writeFileSync(path.join(app, 'astack', 'rules', 'app.md'), '---\nname: app\ndescription: app の判断\npaths:\n  - "src/app/**"\n---\n# 直した\n');
-  assert.ok(writeRules(app, DOCS, true).includes('.claude/rules/astack-app.md'));
+  writeFileSync(path.join(app, 'atemplate', 'rules', 'app.md'), '---\nname: app\ndescription: app の判断\npaths:\n  - "src/app/**"\n---\n# 直した\n');
+  assert.ok(writeRules(app, DOCS, true).includes('.claude/rules/atemplate-app.md'));
 });

@@ -18,7 +18,7 @@ export interface FixtureOptions {
 }
 
 export function cacheDir(): string {
-  return process.env.ASTACK_CACHE ?? path.join(homedir(), '.cache', 'astack');
+  return process.env.ATEMPLATE_CACHE ?? path.join(homedir(), '.cache', 'atemplate');
 }
 
 function run(command: string, args: readonly string[], cwd: string): string {
@@ -42,7 +42,7 @@ export function packReactiveState(ref: string, cache: string, log: (line: string
     run('git', ['fetch', '-q', '--depth', '1', 'origin', ref], repo);
     run('git', ['checkout', '-q', 'FETCH_HEAD'], repo);
   }
-  const packs = path.join(repo, '.astack-pack');
+  const packs = path.join(repo, '.atemplate-pack');
   const existing = existsSync(packs) ? readdirSync(packs).find((name) => name.endsWith('.tgz')) : undefined;
   if (existing !== undefined) return { repo, tarball: path.join(packs, existing) };
   log('reactive-state の依存を入れて pack する');
@@ -107,7 +107,7 @@ export function createFixture(options: FixtureOptions): string {
     path.join(dir, 'package.json'),
     `${JSON.stringify(
       {
-        name: 'astack-fixture-todo',
+        name: 'atemplate-fixture-todo',
         private: true,
         type: 'module',
         scripts: { dev: 'reactive dev' },
@@ -129,15 +129,15 @@ export function createFixture(options: FixtureOptions): string {
     )}\n`,
   );
   writeFileSync(path.join(dir, 'tsconfig.json'), `${JSON.stringify(TSCONFIG, null, 2)}\n`);
-  mkdirSync(path.join(dir, '.astack'), { recursive: true });
-  writeFileSync(path.join(dir, '.astack', 'config.json'), `${JSON.stringify({ reactiveStateRef: ref }, null, 2)}\n`);
-  cpSync(path.join(import.meta.dirname, '..', 'fixture', 'verify.json'), path.join(dir, '.astack', 'verify.json'));
+  mkdirSync(path.join(dir, '.atemplate'), { recursive: true });
+  writeFileSync(path.join(dir, '.atemplate', 'config.json'), `${JSON.stringify({ reactiveStateRef: ref }, null, 2)}\n`);
+  cpSync(path.join(import.meta.dirname, '..', 'fixture', 'verify.json'), path.join(dir, '.atemplate', 'verify.json'));
   log('fixture アプリの依存を入れる');
   run('npx', [...pnpmOf(repo), 'install'], dir);
   // 差分で回避策を調べられるように最初の状態をコミットしておく。
-  writeFileSync(path.join(dir, '.gitignore'), 'node_modules/\n.next/\n.data/\n.reactive/.input-digest\n.reactive/.lock\n.astack/evidence/\n.astack/run/\nvendor/\n');
+  writeFileSync(path.join(dir, '.gitignore'), 'node_modules/\n.next/\n.data/\n.reactive/.input-digest\n.reactive/.lock\n.atemplate/evidence/\n.atemplate/run/\nvendor/\n');
   run('git', ['init', '-q'], dir);
   run('git', ['add', '-A'], dir);
-  run('git', ['-c', 'user.name=astack', '-c', 'user.email=astack@localhost', 'commit', '-qm', 'fixture'], dir);
+  run('git', ['-c', 'user.name=atemplate', '-c', 'user.email=atemplate@localhost', 'commit', '-qm', 'fixture'], dir);
   return dir;
 }

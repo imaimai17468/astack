@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 import { ConfigError, parseConfig } from '../src/config.ts';
 
-const FILE = '/app/.astack/verify.json';
+const FILE = '/app/.atemplate/verify.json';
 
 const fixture = JSON.parse(readFileSync(path.join(import.meta.dirname, '..', 'fixture', 'verify.json'), 'utf8')) as Record<
   string,
@@ -20,9 +20,9 @@ test('fixture の verify.json を読める', () => {
   assert.equal(config.twoUsers[0]?.timeoutMs, 15_000);
 });
 
-test('storageState は .astack の親からの相対で読む', () => {
-  const config = parseConfig({ users: { dave: { storageState: '.astack/users/dave.json' } } }, FILE);
-  assert.deepEqual(config.users.dave, { kind: 'storageState', file: '/app/.astack/users/dave.json' });
+test('storageState は .atemplate の親からの相対で読む', () => {
+  const config = parseConfig({ users: { dave: { storageState: '.atemplate/users/dave.json' } } }, FILE);
+  assert.deepEqual(config.users.dave, { kind: 'storageState', file: '/app/.atemplate/users/dave.json' });
 });
 
 test('1 人だけのシナリオは断る', () => {

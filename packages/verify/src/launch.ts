@@ -1,6 +1,6 @@
 /**
  * `reactive dev` を検証用に立て、使える状態まで待つ。立てたものだけを止める。
- * 状態は <app>/.astack/run/launch.json に書く。
+ * 状態は <app>/.atemplate/run/launch.json に書く。
  */
 import { spawn } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -17,7 +17,7 @@ export interface LaunchState {
 }
 
 export function statePath(app: string): string {
-  return path.join(path.resolve(app), '.astack', 'run', 'launch.json');
+  return path.join(path.resolve(app), '.atemplate', 'run', 'launch.json');
 }
 
 export function readLaunch(app: string): LaunchState | null {
@@ -73,7 +73,7 @@ export async function launch(options: LaunchOptions): Promise<LaunchState> {
   const app = path.resolve(options.app);
   const existing = readLaunch(app);
   if (existing !== null && alive(existing.pid)) {
-    throw new Error(`${app} では pid ${existing.pid} がもう動いている（${existing.url}）。astack cleanup --app ${app} で止める。`);
+    throw new Error(`${app} では pid ${existing.pid} がもう動いている（${existing.url}）。atemplate cleanup --app ${app} で止める。`);
   }
   // node_modules/.bin を使わない。link: の先が install の後にできると bin が張られないため。
   const bin = path.join(app, 'node_modules', '@arkorlab', 'reactive-state', 'src', 'cli', 'reactive.ts');
@@ -135,7 +135,7 @@ export interface InstanceCheck {
 /** 立てたインスタンスが検証に使えるかを読むだけで調べる。 */
 export async function instanceDoctor(app: string): Promise<InstanceCheck> {
   const state = readLaunch(app);
-  if (state === null) return { ok: false, lines: ['launch.json が無い。astack launch で立てる。'] };
+  if (state === null) return { ok: false, lines: ['launch.json が無い。atemplate launch で立てる。'] };
   const lines = [`pid ${state.pid} ${alive(state.pid) ? '動いている' : '止まっている'}`, `url ${state.url}`];
   if (!alive(state.pid)) return { ok: false, lines };
   try {

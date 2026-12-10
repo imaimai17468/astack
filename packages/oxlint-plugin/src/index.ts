@@ -1,5 +1,5 @@
 /**
- * astack の oxlint プラグイン。コンパイラと react-doctor と Next.js のビルドで止まらない規則違反を落とす。
+ * atemplate の oxlint プラグイン。コンパイラと react-doctor と Next.js のビルドで止まらない規則違反を落とす。
  * エラー文には直し方と出典を書く。実行時の依存は持たない（definePlugin は型のためだけの恒等関数）。
  *
  * 規則（設計 5 章の 2 段目）:
@@ -401,7 +401,7 @@ const oneRootPerPage: Rule = {
 };
 
 const plugin = {
-  meta: { name: 'astack' },
+  meta: { name: 'atemplate' },
   rules: {
     'core-no-io': coreNoIo,
     'operation-transaction': operationTransaction,

@@ -1,9 +1,9 @@
 /**
- * astack upgrade: 対応表に沿って版を上げ、管理ファイルを 3-way マージで更新する。
+ * atemplate upgrade: 対応表に沿って版を上げ、管理ファイルを 3-way マージで更新する。
  * 書き出したもの（src/ など）はアプリのもの。管理ファイルだけを追従させる（shadcn や create-t3-app と同じ考え方）。
  *
- * - base: アプリを作った（前に上げた）ときの astack の雛形。astack/manifest.json の astackRef で取る。
- * - theirs: 上げる先の astack の雛形。
+ * - base: アプリを作った（前に上げた）ときの atemplate の雛形。atemplate/manifest.json の atemplateRef で取る。
+ * - theirs: 上げる先の atemplate の雛形。
  * - ours: アプリの今のファイル。
  * ours が base のままなら theirs にする。直されていれば git merge-file で混ぜ、ぶつかったら印を残して知らせる。
  * package.json は雛形が持つ依存とスクリプトだけを、キーごとに同じ考え方で更新する。
@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-const REPO = 'imaimai17468/astack';
+const REPO = 'imaimai17468/atemplate';
 
 export interface TemplateSource {
   readonly ref: string;
@@ -35,11 +35,11 @@ const sha256 = (text: string): string => createHash('sha256').update(text).diges
 async function download(ref: string): Promise<string> {
   const response = await fetch(`https://codeload.github.com/${REPO}/tar.gz/${ref}`);
   if (!response.ok) throw new Error(`${REPO}@${ref} を取れなかった: HTTP ${response.status}`);
-  const work = mkdtempSync(path.join(tmpdir(), 'astack-upgrade-'));
-  const file = path.join(work, 'astack.tar.gz');
+  const work = mkdtempSync(path.join(tmpdir(), 'atemplate-upgrade-'));
+  const file = path.join(work, 'atemplate.tar.gz');
   writeFileSync(file, Buffer.from(await response.arrayBuffer()));
   execFileSync('tar', ['-xzf', file, '-C', work]);
-  const top = readdirSync(work).find((name) => name !== 'astack.tar.gz');
+  const top = readdirSync(work).find((name) => name !== 'atemplate.tar.gz');
   if (top === undefined) throw new Error(`${REPO}@${ref} が空だった`);
   return path.join(work, top);
 }
@@ -47,18 +47,18 @@ async function download(ref: string): Promise<string> {
 export async function resolveRef(ref: string): Promise<string> {
   if (/^[0-9a-f]{40}$/.test(ref)) return ref;
   const response = await fetch(`https://api.github.com/repos/${REPO}/commits/${encodeURIComponent(ref)}`, {
-    headers: { Accept: 'application/vnd.github.sha', 'User-Agent': 'astack-upgrade' },
+    headers: { Accept: 'application/vnd.github.sha', 'User-Agent': 'atemplate-upgrade' },
   });
   if (!response.ok) throw new Error(`${REPO} の ${ref} を解決できなかった: HTTP ${response.status}`);
   return (await response.text()).trim();
 }
 
-/** astack のリポジトリ（ローカルか GitHub）から雛形の場所を返す。 */
+/** atemplate のリポジトリ（ローカルか GitHub）から雛形の場所を返す。 */
 export async function templateAt(ref: string, local?: string): Promise<TemplateSource> {
   if (local !== undefined) {
     const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: local, encoding: 'utf8' }).trim();
     if (ref === head || ref === 'local') return { ref: head, dir: path.join(local, 'template') };
-    const work = mkdtempSync(path.join(tmpdir(), 'astack-upgrade-base-'));
+    const work = mkdtempSync(path.join(tmpdir(), 'atemplate-upgrade-base-'));
     const archive = spawnSync('git', ['archive', '--format=tar', ref, 'template'], { cwd: local, maxBuffer: 256 * 1024 * 1024 });
     if (archive.status !== 0) throw new Error(`${local} に ${ref} が無い`);
     writeFileSync(path.join(work, 't.tar'), archive.stdout);
@@ -69,11 +69,11 @@ export async function templateAt(ref: string, local?: string): Promise<TemplateS
   return { ref: resolved, dir: path.join(await download(resolved), 'template') };
 }
 
-/** 雛形のファイルを、create-astack がアプリに書いたときの形にする。 */
+/** 雛形のファイルを、create-atemplate がアプリに書いたときの形にする。 */
 export function asWritten(file: string, text: string, ref: string): string {
-  if (file === 'astack/stack.json') {
-    const stack = JSON.parse(text) as { astack: { ref: string } };
-    stack.astack.ref = ref;
+  if (file === 'atemplate/stack.json') {
+    const stack = JSON.parse(text) as { atemplate: { ref: string } };
+    stack.atemplate.ref = ref;
     return `${JSON.stringify(stack, null, 2)}\n`;
   }
   return text;
@@ -86,7 +86,7 @@ function readTemplate(source: TemplateSource, file: string): string | null {
 }
 
 function merge(ours: string, base: string, theirs: string): { text: string; conflict: boolean } {
-  const work = mkdtempSync(path.join(tmpdir(), 'astack-merge-'));
+  const work = mkdtempSync(path.join(tmpdir(), 'atemplate-merge-'));
   const files = ['ours', 'base', 'theirs'].map((name) => path.join(work, name));
   writeFileSync(files[0] as string, ours);
   writeFileSync(files[1] as string, base);
@@ -152,12 +152,12 @@ export interface UpgradeOptions {
 
 export async function upgrade(options: UpgradeOptions): Promise<UpgradeReport> {
   const app = path.resolve(options.app);
-  const manifestFile = path.join(app, 'astack', 'manifest.json');
-  if (!existsSync(manifestFile)) throw new Error(`${manifestFile} が無い。create-astack で作ったアプリで動かす。`);
-  const manifest = JSON.parse(readFileSync(manifestFile, 'utf8')) as { astackRef: string; files: Record<string, string> };
-  const base = await templateAt(manifest.astackRef, options.local);
+  const manifestFile = path.join(app, 'atemplate', 'manifest.json');
+  if (!existsSync(manifestFile)) throw new Error(`${manifestFile} が無い。create-atemplate で作ったアプリで動かす。`);
+  const manifest = JSON.parse(readFileSync(manifestFile, 'utf8')) as { atemplateRef: string; files: Record<string, string> };
+  const base = await templateAt(manifest.atemplateRef, options.local);
   const theirs = await templateAt(options.to, options.local);
-  const managed = (JSON.parse(readFileSync(path.join(theirs.dir, 'astack', 'managed.json'), 'utf8')) as { files: string[] }).files;
+  const managed = (JSON.parse(readFileSync(path.join(theirs.dir, 'atemplate', 'managed.json'), 'utf8')) as { files: string[] }).files;
 
   const files: Array<UpgradeReport['files'][number]> = [];
   const hashes: Record<string, string> = {};
@@ -174,19 +174,19 @@ export async function upgrade(options: UpgradeOptions): Promise<UpgradeReport> {
     JSON.parse(readFileSync(path.join(base.dir, 'package.json'), 'utf8')) as Manifest,
     JSON.parse(readFileSync(path.join(theirs.dir, 'package.json'), 'utf8')) as Manifest,
   );
-  writeFileSync(manifestFile, `${JSON.stringify({ astackRef: theirs.ref, files: hashes }, null, 2)}\n`);
-  writeFileSync(path.join(app, 'astack', 'managed.json'), readFileSync(path.join(theirs.dir, 'astack', 'managed.json'), 'utf8'));
+  writeFileSync(manifestFile, `${JSON.stringify({ atemplateRef: theirs.ref, files: hashes }, null, 2)}\n`);
+  writeFileSync(path.join(app, 'atemplate', 'managed.json'), readFileSync(path.join(theirs.dir, 'atemplate', 'managed.json'), 'utf8'));
   return { from: base.ref, to: theirs.ref, files, packages };
 }
 
 export function formatUpgrade(report: UpgradeReport): string {
-  const lines = [`astack upgrade: ${report.from.slice(0, 12)} → ${report.to.slice(0, 12)}`];
+  const lines = [`atemplate upgrade: ${report.from.slice(0, 12)} → ${report.to.slice(0, 12)}`];
   for (const { file, result } of report.files) if (result !== 'unchanged') lines.push(`  ${result.padEnd(9)} ${file}`);
   for (const change of report.packages) lines.push(`  ${change.result.padEnd(9)} package.json ${change.key}: ${change.from ?? '無し'} → ${change.to ?? '無し'}`);
   const conflicts = report.files.filter((each) => each.result === 'conflict');
   const kept = report.packages.filter((each) => each.result === 'kept');
   if (conflicts.length > 0) lines.push('', `ぶつかったファイルが ${conflicts.length} 個ある。<<<<<<< の印を解いてから次へ進む。`);
   if (kept.length > 0) lines.push('', `package.json で直されていた ${kept.length} 個はアプリの値を残した。新しい雛形の値と比べて決める。`);
-  lines.push('', '次: pnpm install && pnpm astack rules && pnpm astack doctor && pnpm check && pnpm astack verify');
+  lines.push('', '次: pnpm install && pnpm atemplate rules && pnpm atemplate doctor && pnpm check && pnpm atemplate verify');
   return lines.join('\n');
 }

@@ -33,7 +33,7 @@ export interface ScenarioResult {
   readonly evidence: string;
 }
 
-const MARK = '__astackNoReload';
+const MARK = '__atemplateNoReload';
 
 async function mark(page: Page): Promise<void> {
   await page.evaluate((key) => {

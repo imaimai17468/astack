@@ -1,15 +1,15 @@
 /**
- * astack quick: 完了と言う前に、変えたファイルに関わる速い検査だけを回す（設計 5 章の 4 段目）。
+ * atemplate quick: 完了と言う前に、変えたファイルに関わる速い検査だけを回す（設計 5 章の 4 段目）。
  * フックはここにだけ使う。Claude Code の Stop と Cursor の stop から呼ぶ。
  *
  * 回すもの: 型検査、変えたファイルの lint、関わるテスト、コンパイラの --check、ルールの書き出しの古さ。
- * ブラウザを使う検証（astack verify）は遅いので回さない。完了の報告では astack verify の結果を別に貼る。
+ * ブラウザを使う検証（atemplate verify）は遅いので回さない。完了の報告では atemplate verify の結果を別に貼る。
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { runCompilerCheck } from '@astack/verify';
+import { runCompilerCheck } from '@atemplate/verify';
 
 import { writeRules } from './rules.ts';
 
@@ -39,7 +39,7 @@ function run(app: string, name: string, command: string, args: readonly string[]
 const bin = (app: string, name: string): string => path.join(app, 'node_modules', '.bin', name);
 
 export function quickSteps(app: string, files: readonly string[], docsBase: string): Step[] {
-  const code = files.filter((file) => /\.(ts|tsx|mts)$/.test(file) && !file.startsWith('astack/'));
+  const code = files.filter((file) => /\.(ts|tsx|mts)$/.test(file) && !file.startsWith('atemplate/'));
   const steps: Step[] = [];
   if (code.length > 0) {
     steps.push(run(app, 'typecheck', bin(app, 'tsgo'), ['--noEmit']));
@@ -51,20 +51,20 @@ export function quickSteps(app: string, files: readonly string[], docsBase: stri
     const ok = compiled.refusals.length === 0 && compiled.stale.length === 0 && compiled.exit === 0;
     steps.push({ name: 'compiler', ok, output: ok ? '' : compiled.output.trim().split('\n').slice(-40).join('\n') });
   }
-  if (files.some((file) => file.startsWith('astack/rules/'))) {
+  if (files.some((file) => file.startsWith('atemplate/rules/'))) {
     const stale = writeRules(app, docsBase, true);
-    steps.push({ name: 'rules', ok: stale.length === 0, output: stale.length === 0 ? '' : `書き出しが古い: ${stale.join(', ')}。pnpm astack rules を動かす。` });
+    steps.push({ name: 'rules', ok: stale.length === 0, output: stale.length === 0 ? '' : `書き出しが古い: ${stale.join(', ')}。pnpm atemplate rules を動かす。` });
   }
   return steps;
 }
 
 export function report(steps: readonly Step[]): string {
   const failed = steps.filter((step) => !step.ok);
-  if (failed.length === 0) return `astack quick: ok（${steps.map((step) => step.name).join(', ') || '変更なし'}）`;
+  if (failed.length === 0) return `atemplate quick: ok（${steps.map((step) => step.name).join(', ') || '変更なし'}）`;
   return [
-    `astack quick: ${failed.length} 件が通らない。完了と言う前に直す。`,
+    `atemplate quick: ${failed.length} 件が通らない。完了と言う前に直す。`,
     ...failed.map((step) => `\n## ${step.name}\n${step.output}`),
-    '\nブラウザを使う検証はここでは回していない。完了の報告の前に pnpm astack verify も通す。',
+    '\nブラウザを使う検証はここでは回していない。完了の報告の前に pnpm atemplate verify も通す。',
   ].join('\n');
 }
 

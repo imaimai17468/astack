@@ -129,7 +129,7 @@ export interface Workaround {
 const LINE_RULES: ReadonlyArray<{ id: string; re: RegExp; why: string }> = [
   { id: 'cast', re: /\bas\s+any\b|\bas\s+unknown\s+as\b|<any>/, why: 'キャストで型の検査を外している。コンパイラは型を読むので型を偽ると誤って通ることがある。' },
   { id: 'ts-ignore', re: /@ts-ignore|@ts-expect-error|@ts-nocheck/, why: 'TypeScript の検査を止めている。' },
-  { id: 'lint-disable', re: /eslint-disable|oxlint-disable|astack-lint-disable/, why: 'lint を止めている。止めるなら理由と期限とオペレーターの承認を同じ行に書く。' },
+  { id: 'lint-disable', re: /eslint-disable|oxlint-disable|atemplate-lint-disable/, why: 'lint を止めている。止めるなら理由と期限とオペレーターの承認を同じ行に書く。' },
   {
     id: 'hidden-name',
     re: /globalThis\s*\[|window\s*\[|=\s*Reflect\.get\b|['"]__pro['"]\s*\+|\beval\s*\(|new\s+Function\s*\(/,

@@ -10,7 +10,7 @@ import type { Handle, UserAuth, WriteStep } from './config.ts';
 
 export async function openBrowser(): Promise<Browser> {
   try {
-    return await chromium.launch({ headless: process.env.ASTACK_HEADED !== '1' });
+    return await chromium.launch({ headless: process.env.ATEMPLATE_HEADED !== '1' });
   } catch (error) {
     throw new Error(
       `Chromium を起動できない。入れる: node ${path.join(import.meta.dirname, '..', 'node_modules', 'playwright-core', 'cli.js')} install chromium\n${String(error)}`,

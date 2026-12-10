@@ -1,5 +1,5 @@
 /**
- * astack が確かめた版の組み合わせ。版を上げるときはここだけを直す。
+ * atemplate が確かめた版の組み合わせ。版を上げるときはここだけを直す。
  * 出典は各項目の `source` にある。
  */
 export const SUPPORT = {
@@ -21,7 +21,7 @@ export const SUPPORT = {
     packageName: '@arkorlab/reactive-state',
     repository: 'arkorlab/reactive-state',
     docsPath: 'docs',
-    /** astack の検証と計測で使うコミット。 */
+    /** atemplate の検証と計測で使うコミット。 */
     testedRef: '68a038d84d5bd34d53fa02a7b06cdea454b86cee',
   },
   upwind: {

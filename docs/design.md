@@ -1,32 +1,32 @@
-# astack 設計（2026-12-10 オーナーと合意した形、同日に改訂）
+# atemplate 設計（2026-12-10 オーナーと合意した形、同日に改訂）
 
-pstack（本家は https://github.com/cursor/plugins/tree/main/pstack 、https://github.com/backnotprop/pstack はその写し）を土台に、Arkor の reactive-state（https://github.com/arkorlab/reactive-state）と Upwind（https://github.com/arkorlab/upwind）で作るアプリのためのスタック。「動いた」と言える証拠を、検証器と形式検証で機械的に出す。オーナーが個人で作るもので、Arkor の作者とは関係がない。検証器も含めて astack の中で完結させる。
+pstack（本家は https://github.com/cursor/plugins/tree/main/pstack 、https://github.com/backnotprop/pstack はその写し）を土台に、Arkor の reactive-state（https://github.com/arkorlab/reactive-state）と Upwind（https://github.com/arkorlab/upwind）で作るアプリのためのスタック。「動いた」と言える証拠を、検証器と形式検証で機械的に出す。オーナーが個人で作るもので、Arkor の作者とは関係がない。検証器も含めて atemplate の中で完結させる。
 
 ## 前提
 
-- 公式ドキュメントにはエージェント向けのプロンプトと規則がすでにある（reactive-state の docs/ai/agents.md、全ページの Copy prompt、AGENTS.md 用の規則。Upwind の llms.txt と get-started/agents.md）。astack はそれを言い換えず、入っている版の公式ページを raw URL で読ませる。
+- 公式ドキュメントにはエージェント向けのプロンプトと規則がすでにある（reactive-state の docs/ai/agents.md、全ページの Copy prompt、AGENTS.md 用の規則。Upwind の llms.txt と get-started/agents.md）。atemplate はそれを言い換えず、入っている版の公式ページを raw URL で読ませる。
 - pstack の既存スキルは作り直さず、Arkor での使い方だけを決める。pstack はコピーしない。プラグインとして隣に入れて名前で呼ぶ。無ければ doctor が案内する。
 - reactive-state（npm 未公開）も Upwind（npm 0.4.0、deploy などは main のみ）も 1.0 前。版が変わる前提で作る。
 
 ## 1. 配り方: プラグインだけでなくスタックとして配る
 
-Next.js・Upwind・reactive-state を確かめた版で固定したアプリ一式に、検証器・形式検証・lint・スキルを配線済みで載せる。作った直後に `astack verify` が通る状態で渡す。
+Next.js・Upwind・reactive-state を確かめた版で固定したアプリ一式に、検証器・形式検証・lint・スキルを配線済みで載せる。作った直後に `atemplate verify` が通る状態で渡す。
 
-- `pnpm create astack`: アプリ一式を書き出す。土台は `pnpm create upwind` の出力に reactive-state と以下を足したもの。
-- `astack doctor`: 版、pstack が入っているか、管理ファイルが改変されていないか。
-- `astack verify`: 検証を全部（部分ごとにも）回す。
-- `astack upgrade`: 対応表に沿って版を上げ、管理ファイルを 3-way マージで更新する（shadcn や create-t3-app と同じく、書き出したものは各自のもの、管理ファイルだけ追従できる）。
-- 管理ファイルはアプリの `astack/` に置いて印を付ける。アプリのコード（`src/`）には astack は触らない。
+- `pnpm create atemplate`: アプリ一式を書き出す。土台は `pnpm create upwind` の出力に reactive-state と以下を足したもの。
+- `atemplate doctor`: 版、pstack が入っているか、管理ファイルが改変されていないか。
+- `atemplate verify`: 検証を全部（部分ごとにも）回す。
+- `atemplate upgrade`: 対応表に沿って版を上げ、管理ファイルを 3-way マージで更新する（shadcn や create-t3-app と同じく、書き出したものは各自のもの、管理ファイルだけ追従できる）。
+- 管理ファイルはアプリの `atemplate/` に置いて印を付ける。アプリのコード（`src/`）には atemplate は触らない。
 - reactive-state は npm 未公開なので GitHub のコミット指定で入れ、出たら切り替える。
 - スキルは Claude Code・Cursor・Codex のプラグインとしても配る（`skills/`）。
 
 リポジトリ構成:
 
 ```
-packages/create-astack  作る CLI
+packages/create-atemplate  作る CLI
 packages/cli            doctor・verify・upgrade
 packages/verify         検証器
-packages/oxlint-plugin  astack 独自ルール
+packages/oxlint-plugin  atemplate 独自ルール
 template/               アプリの雛形（管理ファイル込み）
 formal/                 TLA+ モデル
 skills/                 スキルとルールの元
@@ -53,7 +53,7 @@ evals/                  仕込んだバグの課題セット
 
 | 用途 | 道具 |
 | -- | -- |
-| lint | oxlint（Ultracite を土台に、oxlint-plugin-react-doctor、oxlint-tailwindcss、astack 独自ルール） |
+| lint | oxlint（Ultracite を土台に、oxlint-plugin-react-doctor、oxlint-tailwindcss、atemplate 独自ルール） |
 | 整形 | oxfmt |
 | 型検査 | tsgo |
 | テスト | Vitest |
@@ -75,8 +75,8 @@ evals/                  仕込んだバグの課題セット
 ## 5. ルールの組み方（守らせる力が強い順。下の段は上で守れないものだけ）
 
 1. 書けなくする: reactive-state のコンパイラ、React Compiler、TypeScript の厳格設定、fallow の境界ルール。
-2. lint で止める（エラー文に直し方を書く）: oxlint + Ultracite、react-doctor、Tailwind、astack 独自ルール。独自ルールの例: Core のファイルに React や入出力を書かない。useEffect の中で set する値が描画中に計算できるならエラー。共有データを useState で持たない。動的な API を Suspense の外で読まない。'use cache' の中でセッションを読まない。サーバー操作の権限チェックを db.transaction の外に置かない。生成物（.reactive/ と生成ルート）を手で直さない。
-3. 検証で止める: astack verify（2 人 × 2 タブ、権限マトリクス、カナリア、上限、PPR の殻、.arkor/）、oracles、mootant。
+2. lint で止める（エラー文に直し方を書く）: oxlint + Ultracite、react-doctor、Tailwind、atemplate 独自ルール。独自ルールの例: Core のファイルに React や入出力を書かない。useEffect の中で set する値が描画中に計算できるならエラー。共有データを useState で持たない。動的な API を Suspense の外で読まない。'use cache' の中でセッションを読まない。サーバー操作の権限チェックを db.transaction の外に置かない。生成物（.reactive/ と生成ルート）を手で直さない。
+3. 検証で止める: atemplate verify（2 人 × 2 タブ、権限マトリクス、カナリア、上限、PPR の殻、.arkor/）、oracles、mootant。
 4. 終わり方で止める: 完了と言う前に、変更したファイルに関わる lint・テスト・検証の速い分を自動で回す（フックはここにだけ使う）。
 5. 触ったときだけ読むガイダンス（機械で判定できない判断だけ）:
    - `*.reactive.tsx`: どの値を reactive-state / useState / URL に持つか、reactive state の粒度。
@@ -84,18 +84,18 @@ evals/                  仕込んだバグの課題セット
    - `features/**`: Core と Shell の境目、残った useEffect が「外部システムを描画した値に同期する」と一文で言えるか。
    - `domain/**`: 不変条件と権限の規則をどう型と純粋関数にするか。
    - テスト: 振る舞いを試す、oracles の法則に何を書くか。
-6. 常に読む AGENTS.md: 数行だけ。上の段の入口、astack verify の回し方、公式規則の URL。
+6. 常に読む AGENTS.md: 数行だけ。上の段の入口、atemplate verify の回し方、公式規則の URL。
 
-- 元は `astack/rules` の 1 か所に書き、Claude Code・Cursor・Codex の場所指定の仕組み（paths / globs）で書き出す。独自のフックで差し込まない。
+- 元は `atemplate/rules` の 1 か所に書き、Claude Code・Cursor・Codex の場所指定の仕組み（paths / globs）で書き出す。独自のフックで差し込まない。
 - 公式の reactive-state の規則と pstack のスキル（no-comments、unslop、typescript-best-practices、no-prose）は写さず、読ませるか呼ぶ。
-- ぶつかったときの優先: reactive-state の公式規則 > astack > pstack の一般規則。
-- 中身の良いものは出どころを問わず残すが、写さずに astack の言葉で書く。
+- ぶつかったときの優先: reactive-state の公式規則 > atemplate > pstack の一般規則。
+- 中身の良いものは出どころを問わず残すが、写さずに atemplate の言葉で書く。
 - ガイダンスは pstack の no-prose の方法（ガイダンスあり・なしを仕込んだバグの課題で比べる）で効果を測り、差が出ないものは削る。
 
 ## 6. 入口
 
-- `/astack-mode`: poteto-mode の上に重ねる入口。プレイブックの選び方と作業の流れは pstack に任せ、各工程で読む公式ページと、完了の前に通す検証を足す。
-- `astack doctor`: 最初に Next.js・React・Node・reactive-state・Upwind の版を確かめ、対応していなければ止める（reactive-state は Next.js 16 App Router + Turbopack + Cache Components、React 19.3、Node 24.15 以上）。pstack の有無と管理ファイルの改変も見る。
+- `/atemplate-mode`: poteto-mode の上に重ねる入口。プレイブックの選び方と作業の流れは pstack に任せ、各工程で読む公式ページと、完了の前に通す検証を足す。
+- `atemplate doctor`: 最初に Next.js・React・Node・reactive-state・Upwind の版を確かめ、対応していなければ止める（reactive-state は Next.js 16 App Router + Turbopack + Cache Components、React 19.3、Node 24.15 以上）。pstack の有無と管理ファイルの改変も見る。
 - `worker.md`: pstack と同じく、サブエージェントにも規則が届くようにする。
 
 ## 7. 検証器（packages/verify）
@@ -162,25 +162,25 @@ pstack の create-formal-verification-skill / maintain-formal-verification-skill
 
 ## 12. 効果の計測と上流追従
 
-- 公式の fixture アプリ（reactive-state の fixtures/next-project-todo）と astack の雛形に典型的なバグを仕込んだ課題セットを作る（権限チェックが state の後ろ、サーバー値の漏れ、setter を onLoad から呼ぶ、トランザクション内で権限を確かめない、デプロイが壊れる）。
-- 素のエージェント、pstack だけ、astack の 3 つで正解率と見逃しを比べ、点数が上がる変更だけを残す。
+- 公式の fixture アプリ（reactive-state の fixtures/next-project-todo）と atemplate の雛形に典型的なバグを仕込んだ課題セットを作る（権限チェックが state の後ろ、サーバー値の漏れ、setter を onLoad から呼ぶ、トランザクション内で権限を確かめない、デプロイが壊れる）。
+- 素のエージェント、pstack だけ、atemplate の 3 つで正解率と見逃しを比べ、点数が上がる変更だけを残す。
 - 毎晩の CI で reactive-state・Upwind・pstack の上流を追い、雛形と検証が通るかを確かめる。
 
 ## 変わらないもの（2026-12-10 の改訂で）
 
-/astack-mode、9 つのプレイブック、原則（principle-* の 1 つずつのスキル）、worker.md、検証器の中身、形式検証の対象とアプリ用モデルの生成器、毎晩の上流追従 CI、evals での 3 者比較。
+/atemplate-mode、9 つのプレイブック、原則（principle-* の 1 つずつのスキル）、worker.md、検証器の中身、形式検証の対象とアプリ用モデルの生成器、毎晩の上流追従 CI、evals での 3 者比較。
 
 ## 実装で決めたこと（2026-12-11）
 
 作りながら試して決めたことです。どれも理由を試した結果から書いています。
 
-- **reactive-state の入れ方**: GitHub のコミット指定では入りません。モノレポの package.json が `catalog:` を使い、pnpm が外から解決できないためです。さらに Node は node_modules の下の .ts を動かしません。そこで `astack/stack.json` に固定したコミットと中身のハッシュを書き、`preinstall` が `astack/vendor/` に取ってきて `link:` でつなぎます。vendor はアプリの git に入れません。astack の実行部（cli、verify、oxlint-plugin）も同じ形で入ります。
+- **reactive-state の入れ方**: GitHub のコミット指定では入りません。モノレポの package.json が `catalog:` を使い、pnpm が外から解決できないためです。さらに Node は node_modules の下の .ts を動かしません。そこで `atemplate/stack.json` に固定したコミットと中身のハッシュを書き、`preinstall` が `atemplate/vendor/` に取ってきて `link:` でつなぎます。vendor はアプリの git に入れません。atemplate の実行部（cli、verify、oxlint-plugin）も同じ形で入ります。
 - **Upwind とのつなぎ方**: `next.config.ts` の `adapterPath` に reactive-state のアダプタを書き、`REACTIVE_STATE_PLATFORM_ADAPTER` に Upwind のアダプタを渡します。ビルドは reactive-state、Upwind の順に通り、`.arkor/` が書かれます。dev は authority が要るので `upwind dev` でなく `reactive dev` です。
-- **1 ページの root は 1 つ**: root ごとにイベントの流れを 1 本開くので、root が 3 つのページを同じ人が 2 タブで開くと HTTP/1.1 の接続の上限（6）に当たり、更新が届きませんでした。2 人 × 2 タブの検証で見つけ、`astack/one-root-per-page` で止めます。
+- **1 ページの root は 1 つ**: root ごとにイベントの流れを 1 本開くので、root が 3 つのページを同じ人が 2 タブで開くと HTTP/1.1 の接続の上限（6）に当たり、更新が届きませんでした。2 人 × 2 タブの検証で見つけ、`atemplate/one-root-per-page` で止めます。
 - **React Compiler**: `.reactive.tsx` から外しません。生成されたクライアントのコンポーネントにかかっても、2 人 × 2 タブの検証は通りました。
 - **lint の設定**: reactive-state のコンパイラがコンポーネントに `export default function` を要るので `func-style` を切りました。`useReactiveState` は async のコンポーネントで呼ぶので、`.reactive.tsx` だけ `react-hooks/rules-of-hooks` を切りました。
 - **Vite+**: lint・整形・テスト・タスクに使います。アプリの dev と build は Turbopack のままです。
 - **@tanstack/oracles**: `oracle-gaps` は穴があっても終了コード 0 なので、ログの「0 gaps」を確かめます。
 - **Codex**: 場所ごとの読み分けが無いので、`src/` に AGENTS.md を置かず、ルートの AGENTS.md に触った場所ごとに読むファイルを並べます。
-- **本番のデプロイとロールバック**: 取り消しにくいのでオペレーターが行います。astack は各段で `--url` を付けて同じ検証を回す手順を持ちます。
+- **本番のデプロイとロールバック**: 取り消しにくいのでオペレーターが行います。atemplate は各段で `--url` を付けて同じ検証を回す手順を持ちます。
 - **形式検証の見つけたもの**: アプリ自身のデータベースの行への更新が二重に反映されうること、Drizzle で書き込みの途中に外されたメンバーがまだ書けうること。どちらもモデル上の反例で、`formal/` に finding として残しています。動くコードでの再現はまだです。

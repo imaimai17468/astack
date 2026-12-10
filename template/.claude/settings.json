@@ -2,7 +2,7 @@
   "hooks": {
     "Stop": [
       {
-        "hooks": [{ "type": "command", "command": "pnpm -s astack quick --hook claude", "timeout": 300 }]
+        "hooks": [{ "type": "command", "command": "pnpm -s atemplate quick --hook claude", "timeout": 300 }]
       }
     ]
   }

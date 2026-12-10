@@ -7,7 +7,7 @@ import {
 
 /**
  * テーブルの宣言（Shell）。権限の判断はここに書かず domain/authz.ts に置く。
- * seed の note はカナリア。持ち主にしか届かないことを astack verify で確かめる。
+ * seed の note はカナリア。持ち主にしか届かないことを atemplate verify で確かめる。
  */
 export const db = database(
   {
@@ -33,8 +33,8 @@ export const db = database(
   {
     seed: {
       projects: {
-        p1: { ownerId: "alice", title: "開発", note: "ASTACK_CANARY_p1_7f3c" },
-        p2: { ownerId: "bob", title: "運用", note: "ASTACK_CANARY_p2_91ad" },
+        p1: { ownerId: "alice", title: "開発", note: "ATEMPLATE_CANARY_p1_7f3c" },
+        p2: { ownerId: "bob", title: "運用", note: "ATEMPLATE_CANARY_p2_91ad" },
       },
       memberships: {
         "p1-bob": { projectId: "p1", userId: "bob", canEdit: true },

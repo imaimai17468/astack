@@ -1,10 +1,10 @@
 {
-  "name": "astack",
+  "name": "atemplate",
   "version": "0.1.0",
   "description": "Arkor の reactive-state と Upwind で作るアプリ向けのスキル集。pstack の上で動く。",
   "author": { "name": "imaimai17468" },
-  "homepage": "https://github.com/imaimai17468/astack",
-  "repository": "https://github.com/imaimai17468/astack",
+  "homepage": "https://github.com/imaimai17468/atemplate",
+  "repository": "https://github.com/imaimai17468/atemplate",
   "license": "MIT",
-  "keywords": ["astack", "pstack", "reactive-state", "upwind", "nextjs", "verification", "tla+"]
+  "keywords": ["atemplate", "pstack", "reactive-state", "upwind", "nextjs", "verification", "tla+"]
 }

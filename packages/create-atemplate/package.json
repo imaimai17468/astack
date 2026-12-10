@@ -1,0 +1,14 @@
+{
+  "name": "create-atemplate",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "reactive-state と Upwind のアプリを検証器と lint とスキルを配線した状態で書き出す",
+  "engines": { "node": ">=24.15.0" },
+  "bin": { "create-atemplate": "./index.mjs" },
+  "scripts": {
+    "test": "node --test 'test/**/*.test.mjs'",
+    "typecheck": "node --check index.mjs"
+  }
+}

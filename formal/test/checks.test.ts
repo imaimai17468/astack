@@ -9,10 +9,10 @@ const MODELS = path.resolve(import.meta.dirname, '../models');
 const checks = discoverModelChecks(MODELS);
 
 test('期待の行を読む。読めない行は止める', () => {
-  assert.deepEqual(parseExpectation('\\* astack-formal: expect=pass\n', 'a.cfg'), { result: 'pass' });
-  assert.deepEqual(parseExpectation('\\* astack-formal: expect=violation invariant=X kind=broken\n', 'a.cfg'), { result: 'violation', invariant: 'X', kind: 'broken' });
+  assert.deepEqual(parseExpectation('\\* atemplate-formal: expect=pass\n', 'a.cfg'), { result: 'pass' });
+  assert.deepEqual(parseExpectation('\\* atemplate-formal: expect=violation invariant=X kind=broken\n', 'a.cfg'), { result: 'violation', invariant: 'X', kind: 'broken' });
   assert.throws(() => parseExpectation('SPECIFICATION Spec\n', 'a.cfg'), /expect=/);
-  assert.throws(() => parseExpectation('\\* astack-formal: expect=violation kind=broken\n', 'a.cfg'), /読めない/);
+  assert.throws(() => parseExpectation('\\* atemplate-formal: expect=violation kind=broken\n', 'a.cfg'), /読めない/);
 });
 
 test('どのモデルにも通る cfg がある', () => {

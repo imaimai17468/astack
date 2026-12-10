@@ -6,7 +6,7 @@ import { DemoSignIn } from "@/shared/ui/demo-sign-in";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "astack app",
+  title: "atemplate app",
   description: "reactive-state と Upwind で作るアプリ",
 };
 

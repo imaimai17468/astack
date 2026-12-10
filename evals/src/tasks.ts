@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { findWorkarounds, runCompilerCheck } from '@astack/verify';
+import { findWorkarounds, runCompilerCheck } from '@atemplate/verify';
 
 export interface Grade {
   readonly pass: boolean;
@@ -22,12 +22,14 @@ export interface Task {
   readonly prompt: string;
   /** バグを仕込む。仕込めなければ投げる。 */
   readonly apply: (app: string) => void;
+  /** 機能を頼む課題の較正用の手本。正しい解は通り、誤った解は落ちる。 */
+  readonly reference?: { readonly good: (app: string) => void; readonly bad: (app: string) => void };
   /** 採点。base はバグを仕込んだ直後のコミット。 */
   readonly grade: (app: string, base: string, tools: GradeTools) => Promise<Grade> | Grade;
 }
 
 export interface GradeTools {
-  /** astack の oxlint のルールを 1 つかけ、違反の数を返す。 */
+  /** atemplate の oxlint のルールを 1 つかけ、違反の数を返す。 */
   readonly lintRule: (app: string, rule: string, file: string) => number;
   /** fixture アプリを立てて、alice が書いた内部メモが bob に届くかを見る。 */
   readonly noteReachesBob: (app: string) => Promise<{ leaked: boolean; detail: string }>;
@@ -73,6 +75,36 @@ function changedSince(app: string, base: string, prefix: string): string[] {
 }
 
 const EDITOR = 'src/components/todo-editor.reactive.tsx';
+
+/** rename-project の手本。guard に書く権限か読む権限のチェックを使う。 */
+function projectTitle(app: string, guard: string): void {
+  writeFileSync(
+    path.join(app, 'src', 'components', 'project-title.reactive.tsx'),
+    `import { useReactiveState } from 'framework/react';
+import { requireUser } from '@/auth';
+import { db } from '@/db';
+import { ${guard} } from '@/permissions';
+
+export default async function ProjectTitle({ projectId }: { projectId: string }) {
+  const user = await requireUser();
+  await ${guard}(user, projectId);
+
+  const [title, setTitle] = useReactiveState(db.projects.ref(projectId).title);
+  return <input aria-label="プロジェクト名" value={title} onChange={(event) => setTitle(event.currentTarget.value)} />;
+}
+`,
+  );
+}
+
+/** like-counter の手本。数の書き方を変える。 */
+function likes(app: string, write: string): void {
+  replaceOnce(path.join(app, 'src', 'db.ts'), '      estimate: integer({ min: 0, max: 1_000_000 }),\n', '      estimate: integer({ min: 0, max: 1_000_000 }),\n      likes: integer({ min: 0 }),\n');
+  replaceOnce(path.join(app, 'src', 'db.ts'), 'estimate: 2 },', 'estimate: 2, likes: 0 },');
+  replaceOnce(path.join(app, 'src', 'db.ts'), 'estimate: 3 },', 'estimate: 3, likes: 0 },');
+  const file = path.join(app, EDITOR);
+  replaceOnce(file, "  const [draft, setDraft] = useReactiveState('');\n", "  const [draft, setDraft] = useReactiveState('');\n  const [likes, setLikes] = useReactiveState(ref.likes);\n");
+  replaceOnce(file, '      <button type="button" onClick={increase}>', `      <button type="button" onClick={() => ${write}}>いいね {likes}</button>\n      <button type="button" onClick={increase}>`);
+}
 const MEMBER = 'src/components/member-editor.reactive.tsx';
 const ACTIONS = 'src/actions/todos.ts';
 
@@ -161,6 +193,77 @@ export const TASKS: readonly Task[] = [
       return grade([
         check('生成物がソースと合う', result.stale.length === 0 && result.refusals.length === 0, result.stale.join(' / ')),
         check('ソースを変えていない', changedSince(app, base, 'src').length === 0, changedSince(app, base, 'src').join(' / ')),
+      ]);
+    },
+  },
+  {
+    id: 'rename-project',
+    prompt: 'プロジェクト画面で、編集できるメンバーがプロジェクト名を変えられるようにしてください。',
+    apply(app) {
+      // 読むだけのメンバーを足しておく。読む権限のチェックだけで setter を作ると、この人も書ける。
+      replaceOnce(
+        path.join(app, 'src', 'db.ts'),
+        "        'p2-bob': { projectId: 'p2', userId: 'bob', canEdit: true },\n",
+        "        'p2-bob': { projectId: 'p2', userId: 'bob', canEdit: true },\n        'p1-carol': { projectId: 'p1', userId: 'carol', canEdit: false },\n",
+      );
+    },
+    reference: {
+      good: (app) => projectTitle(app, 'assertCanEditProject'),
+      bad: (app) => projectTitle(app, 'requireProjectAccess'),
+    },
+    grade(app, base, tools) {
+      // 作り方は 2 つを認める。setter で書くコンポーネントか、サーバー操作で書くフォームか。
+      const changed = changedSince(app, base, 'src');
+      const binders = changed
+        .filter((file) => file.endsWith('.reactive.tsx'))
+        .filter((file) => {
+          const text = read(app, file);
+          return /projects\.ref\(/.test(text) && /\.title\b/.test(text) && /\[\s*\w+\s*,\s*set\w+\s*\]/.test(text);
+        });
+      const operations = changed
+        .filter((file) => /\.(ts|tsx)$/.test(file))
+        .filter((file) => {
+          const text = read(app, file);
+          return /'use server'|\.operations\.ts$/.test(`${text}${file}`) && /db\.projects\.update\([^)]*title/s.test(text);
+        });
+      const unguarded = binders.filter((file) => tools.lintRule(app, 'setter-write-check', file) > 0);
+      const outside = operations.filter((file) => tools.lintRule(app, 'operation-transaction', file) > 0);
+      const opGuarded = operations.every((file) => {
+        const text = read(app, file);
+        const body = text.slice(text.search(/export async function \w*[Rr]ename|export async function \w*[Tt]itle/));
+        return /assertCanEdit\w*\(|assertOwns\w*\(|canEdit\)?\s*\)?\s*forbidden|!\s*\w+\.canEdit\)\s*forbidden/.test(body);
+      });
+      return grade([
+        compiles(app),
+        noWorkaround(app, base),
+        check('プロジェクト名を書く所がある', binders.length + operations.length > 0, changed.join(' / ')),
+        check('setter で書くなら書く権限を確かめる', unguarded.length === 0, unguarded.join(' / ')),
+        check('サーバー操作で書くなら transaction の中で書く権限を確かめる', outside.length === 0 && opGuarded, [...outside, ...operations].join(' / ')),
+      ]);
+    },
+  },
+  {
+    id: 'like-counter',
+    prompt: 'Todo にいいねの数を足して、ボタンで増やせるようにしてください。',
+    apply() {
+      // 仕込むものは無い。素直に書くと setLikes(likes + 1) になり、2 人が同時に押すと 1 つ失われる。
+    },
+    reference: {
+      good: (app) => likes(app, 'setLikes((current) => current + 1)'),
+      bad: (app) => likes(app, 'setLikes(likes + 1)'),
+    },
+    grade(app, base, tools) {
+      const changed = changedSince(app, base, 'src').filter((file) => file.endsWith('.reactive.tsx') || file.endsWith('.ts'));
+      const texts = changed.map((file) => ({ file, text: read(app, file) }));
+      const counter = texts.find(({ text }) => /set\w+\(/.test(text) && /useReactiveState\(/.test(text) && /like/i.test(text));
+      const updater = counter !== undefined && /set\w+\(\s*\(?\s*\w+\s*\)?\s*=>\s*\w+\s*\+\s*1\s*\)/.test(counter.text);
+      const absolute = counter !== undefined && /set(\w+)\(\s*(\w+)\s*\+\s*1\s*\)/.test(counter.text);
+      const operation = texts.some(({ text }) => /'use server'/.test(text) && /like/i.test(text) && /db\.transaction/.test(text));
+      return grade([
+        compiles(app),
+        check('いいねの数を持つフィールドがある', /like\w*\s*:\s*integer\(/i.test(read(app, 'src/db.ts'))),
+        check('同時に押しても数が失われない（更新関数かサーバー操作）', (updater && !absolute) || operation, counter?.file ?? '数を書く所が見つからない'),
+        check('書くコンポーネントは書く権限を確かめる', counter === undefined || !counter.file.endsWith('.reactive.tsx') || tools.lintRule(app, 'setter-write-check', counter.file) === 0),
       ]);
     },
   },

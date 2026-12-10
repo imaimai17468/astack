@@ -21,17 +21,17 @@ jobs:
           node-version: 24.15.0
       - uses: actions/cache@v4
         with:
-          path: ~/.cache/astack
-          key: vendor-${{ hashFiles('template/astack/stack.json') }}
+          path: ~/.cache/atemplate
+          key: vendor-${{ hashFiles('template/atemplate/stack.json') }}
       - run: pnpm install --frozen-lockfile
       - name: pstack を入れる（doctor が確かめる）
         run: git clone --depth 1 https://github.com/backnotprop/pstack.git ~/.agents/skills/pstack
-      - name: create-astack で作る
-        run: node packages/create-astack/index.mjs "$APP" --local .
+      - name: create-atemplate で作る
+        run: node packages/create-atemplate/index.mjs "$APP" --local .
       - run: sudo apt-get update
       - run: node "$APP/node_modules/playwright-core/cli.js" install --with-deps chromium
       - working-directory: ${{ env.APP }}
-        run: pnpm astack doctor
+        run: pnpm atemplate doctor
       - working-directory: ${{ env.APP }}
         run: pnpm check
       - name: "壊した版で落ちる（lint: 権限チェックを transaction の外へ）"
@@ -56,12 +56,12 @@ jobs:
       - working-directory: ${{ env.APP }}
         run: pnpm build
       - working-directory: ${{ env.APP }}
-        run: pnpm astack verify
+        run: pnpm atemplate verify
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: template-evidence
           path: |
-            ${{ env.APP }}/.astack/evidence
-            ${{ env.APP }}/.astack/run/dev.log
+            ${{ env.APP }}/.atemplate/evidence
+            ${{ env.APP }}/.atemplate/run/dev.log
           if-no-files-found: ignore

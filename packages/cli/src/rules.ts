@@ -1,11 +1,11 @@
 /**
- * astack/rules/*.md（ルールの元）を各ハーネスの場所指定の仕組みで書き出す。独自のフックで差し込まない。
+ * atemplate/rules/*.md（ルールの元）を各ハーネスの場所指定の仕組みで書き出す。独自のフックで差し込まない。
  *
- * - Claude Code: .claude/rules/astack-<name>.md（frontmatter の paths）
- * - Cursor: .cursor/rules/astack-<name>.mdc（frontmatter の globs）
- * - Codex: 場所ごとの読み分けが無いので、AGENTS.md の astack の段に「触った場所ごとに読むファイル」を並べる。
- *   astack は src/ に触らないので src/ の中に AGENTS.md は置かない。
- * - always.md は AGENTS.md の astack の段にそのまま入れる。CLAUDE.md は @AGENTS.md で読む。
+ * - Claude Code: .claude/rules/atemplate-<name>.md（frontmatter の paths）
+ * - Cursor: .cursor/rules/atemplate-<name>.mdc（frontmatter の globs）
+ * - Codex: 場所ごとの読み分けが無いので、AGENTS.md の atemplate の段に「触った場所ごとに読むファイル」を並べる。
+ *   atemplate は src/ に触らないので src/ の中に AGENTS.md は置かない。
+ * - always.md は AGENTS.md の atemplate の段にそのまま入れる。CLAUDE.md は @AGENTS.md で読む。
  *
  * 本文の `R:` は入っている reactive-state の版のドキュメントの根に置き換える。
  */
@@ -38,7 +38,7 @@ export function parseRule(file: string, text: string): RuleSource {
 }
 
 export function readRules(app: string): RuleSource[] {
-  const dir = path.join(app, 'astack', 'rules');
+  const dir = path.join(app, 'atemplate', 'rules');
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
     .filter((file) => file.endsWith('.md'))
@@ -46,10 +46,10 @@ export function readRules(app: string): RuleSource[] {
     .map((file) => parseRule(file, readFileSync(path.join(dir, file), 'utf8')));
 }
 
-const GENERATED = (name: string): string => `astack rules が astack/rules/${name}.md から書いた。直さずに元を直して pnpm astack rules を動かす。`;
+const GENERATED = (name: string): string => `atemplate rules が atemplate/rules/${name}.md から書いた。直さずに元を直して pnpm atemplate rules を動かす。`;
 
-const BEGIN = '<!-- BEGIN:astack -->';
-const END = '<!-- END:astack -->';
+const BEGIN = '<!-- BEGIN:atemplate -->';
+const END = '<!-- END:atemplate -->';
 
 function withDocs(text: string, docsBase: string): string {
   return text.replaceAll(/`R:([^`]+)`/g, (_, page: string) => `${docsBase}${page}`);
@@ -71,20 +71,20 @@ export function agentsBlock(rules: readonly RuleSource[], docsBase: string): str
     BEGIN,
     `<!-- ${GENERATED('*')} -->`,
     '',
-    '## astack',
+    '## atemplate',
     '',
     withDocs(always?.body ?? '', docsBase),
     `- reactive-state の公式の規則: ${docsBase}ai/agents.md`,
     '',
     '触った場所ごとに読むファイル（Claude Code と Cursor は自動で読みます）:',
     '',
-    ...scoped.map((rule) => `- ${rule.paths.map((each) => `\`${each}\``).join(' ')} → \`astack/rules/${rule.name}.md\`（${rule.description}）`),
+    ...scoped.map((rule) => `- ${rule.paths.map((each) => `\`${each}\``).join(' ')} → \`atemplate/rules/${rule.name}.md\`（${rule.description}）`),
     END,
   ];
   return lines.join('\n');
 }
 
-/** AGENTS.md の astack の段を差し替える。ほかの段（Next.js が書くものなど）は残す。 */
+/** AGENTS.md の atemplate の段を差し替える。ほかの段（Next.js が書くものなど）は残す。 */
 export function mergeAgents(current: string, block: string): string {
   const start = current.indexOf(BEGIN);
   const end = current.indexOf(END);
@@ -101,8 +101,8 @@ export function renderRules(app: string, docsBase: string): RulesOutput {
   const files = new Map<string, string>();
   for (const rule of rules) {
     if (rule.paths.length === 0) continue;
-    files.set(path.join('.claude', 'rules', `astack-${rule.name}.md`), claudeRule(rule, docsBase));
-    files.set(path.join('.cursor', 'rules', `astack-${rule.name}.mdc`), cursorRule(rule, docsBase));
+    files.set(path.join('.claude', 'rules', `atemplate-${rule.name}.md`), claudeRule(rule, docsBase));
+    files.set(path.join('.cursor', 'rules', `atemplate-${rule.name}.mdc`), cursorRule(rule, docsBase));
   }
   const agentsFile = path.join(app, 'AGENTS.md');
   const current = existsSync(agentsFile) ? readFileSync(agentsFile, 'utf8') : '';
@@ -133,7 +133,7 @@ export function writeRules(app: string, docsBase: string, check: boolean): strin
     if (!existsSync(full)) continue;
     for (const file of readdirSync(full)) {
       const relative = path.join(dir, file);
-      if (file.startsWith('astack-') && !files.has(relative)) {
+      if (file.startsWith('atemplate-') && !files.has(relative)) {
         stale.push(relative);
         if (!check) rmSync(path.join(app, relative));
       }

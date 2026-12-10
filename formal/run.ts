@@ -1,5 +1,5 @@
 /**
- * astack-formal の検証をまとめて動かす。期待と違う結果が 1 つでもあれば 1 で終わる。
+ * atemplate-formal の検証をまとめて動かす。期待と違う結果が 1 つでもあれば 1 で終わる。
  *
  *   node formal/run.ts                         すべて
  *   node formal/run.ts --only RowChanged       名前に RowChanged を含む検査だけ
@@ -27,9 +27,9 @@ import { ensureJava, ensureTlaTools } from './src/tools.ts';
 const ROOT = import.meta.dirname;
 const MODELS = path.join(ROOT, 'models');
 const FIXTURE_EXPECT = path.join(ROOT, 'app', 'next-project-todo.expect.json');
-/** create-astack の雛形。アプリ用のモデルの生成器をこれでも確かめる。 */
+/** create-atemplate の雛形。アプリ用のモデルの生成器をこれでも確かめる。 */
 const TEMPLATE_SRC = path.join(ROOT, '..', 'template', 'src');
-const TEMPLATE_EXPECT = path.join(ROOT, 'app', 'astack-template.expect.json');
+const TEMPLATE_EXPECT = path.join(ROOT, 'app', 'template.expect.json');
 
 interface Outcome {
   readonly id: string;

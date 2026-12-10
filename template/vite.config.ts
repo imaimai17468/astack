@@ -1,4 +1,4 @@
-// astack:managed astack upgrade が更新する。直すと astack doctor が知らせる。
+// atemplate:managed atemplate upgrade が更新する。直すと atemplate doctor が知らせる。
 // Vite+ は lint・整形・テスト・タスクにだけ使う。アプリの dev と build は reactive-state と Upwind（Turbopack）。
 import ultracite from "ultracite/oxfmt";
 import { defineConfig } from "vite-plus";
@@ -19,7 +19,7 @@ export default defineConfig({
       ...(ultracite.ignorePatterns ?? []),
       ".next/**",
       ".reactive/**",
-      "astack/vendor/**",
+      "atemplate/vendor/**",
     ],
   },
   run: {
