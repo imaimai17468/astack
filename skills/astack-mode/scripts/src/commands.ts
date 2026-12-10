@@ -119,6 +119,7 @@ export const COMMANDS: Record<string, Command> = {
       out: { type: 'string' },
       only: { type: 'string' },
       dir: { type: 'string' },
+      base: { type: 'string' },
       json: { type: 'boolean' },
     },
     async run(values, positionals) {

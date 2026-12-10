@@ -3,7 +3,10 @@ import path from 'node:path';
 
 import { evidence } from './browser.ts';
 import { buildWithSourceMaps, formatBundle, loadRules, scanStatic } from './bundle.ts';
+import { formatLimits, runLimits } from './limits.ts';
 import { formatMatrix, runMatrix } from './matrix.ts';
+import { doctor } from './doctor.ts';
+import { checkRefusals, formatRefusals } from './refusals.ts';
 import { formatTwoUsers, runTwoUsers } from './two-users.ts';
 
 export interface VerifyContext {
@@ -58,6 +61,24 @@ export const VERIFIERS: Record<string, Verifier> = {
         return { ok: false, text: `${formatBundle(result)}\n  ソースマップが無い。どのモジュールが入ったかを確かめられない。`, data: result };
       }
       return { ok: result.ok, text: formatBundle(result), data: result };
+    },
+  },
+  limits: {
+    summary: '上限ちょうどは通り 1 つ超えは決められたエラーコードで断られるかを確かめる',
+    async run(context) {
+      const results = await runLimits(context.config(), context.app, context.url(), context.out, context.only);
+      if (results.length === 0) return { ok: false, text: 'limits が無い', data: results };
+      return { ok: results.every((each) => each.ok), text: formatLimits(results), data: results };
+    },
+  },
+  refusals: {
+    summary: 'コンパイラの拒否と古い生成物と、基準からの差分の回避策を調べる',
+    async run(context) {
+      const base = typeof context.options.base === 'string' ? context.options.base : null;
+      const result = checkRefusals(context.app, base);
+      const docs = doctor({ app: context.app }).docs.reactiveState?.base ?? 'https://raw.githubusercontent.com/arkorlab/reactive-state/main/docs/';
+      evidence(path.join(context.out, 'refusals')).json('result.json', result);
+      return { ok: result.ok, text: formatRefusals(result, docs), data: result };
     },
   },
 };

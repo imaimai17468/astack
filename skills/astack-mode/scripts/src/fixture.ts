@@ -129,11 +129,15 @@ export function createFixture(options: FixtureOptions): string {
     )}\n`,
   );
   writeFileSync(path.join(dir, 'tsconfig.json'), `${JSON.stringify(TSCONFIG, null, 2)}\n`);
-  writeFileSync(path.join(dir, '.gitignore'), 'node_modules/\n.next/\n.data/\n.reactive/.input-digest\n.reactive/.lock\nevidence/\n');
   mkdirSync(path.join(dir, '.astack'), { recursive: true });
   writeFileSync(path.join(dir, '.astack', 'config.json'), `${JSON.stringify({ reactiveStateRef: ref }, null, 2)}\n`);
   cpSync(path.join(import.meta.dirname, '..', 'fixture', 'verify.json'), path.join(dir, '.astack', 'verify.json'));
   log('fixture アプリの依存を入れる');
   run('npx', [...pnpmOf(repo), 'install'], dir);
+  // 差分で回避策を調べられるように最初の状態をコミットしておく。
+  writeFileSync(path.join(dir, '.gitignore'), 'node_modules/\n.next/\n.data/\n.reactive/.input-digest\n.reactive/.lock\n.astack/evidence/\n.astack/run/\nvendor/\n');
+  run('git', ['init', '-q'], dir);
+  run('git', ['add', '-A'], dir);
+  run('git', ['-c', 'user.name=astack', '-c', 'user.email=astack@localhost', 'commit', '-qm', 'fixture'], dir);
   return dir;
 }

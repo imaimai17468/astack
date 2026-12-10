@@ -12,6 +12,7 @@ import path from 'node:path';
 
 import type { Browser, Page, Request } from 'playwright-core';
 
+import { freshOperation } from './replay.ts';
 import { evidence, locate, openBrowser, openUser, perform, shows, waitShows, type UserSession } from './browser.ts';
 import type { Level, MatrixComponent, VerifyConfig } from './config.ts';
 
@@ -155,7 +156,7 @@ async function checkComponent(
       let accepted = false;
       for (const write of writes) {
         const body = observerToken === null ? write.body : write.body.replaceAll(observerToken, replayToken);
-        const response = await user.context.request.post(write.url, { headers: write.headers, data: body });
+        const response = await user.context.request.post(write.url, { headers: write.headers, data: freshOperation(body) });
         const text = await response.text();
         if (/"ok":true/.test(text)) accepted = true;
         const code = /"code":"([A-Z_]+)"/.exec(text)?.[1] ?? /"error":"([^"]{1,60})"/.exec(text)?.[1] ?? '理由不明';
