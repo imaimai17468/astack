@@ -1,11 +1,14 @@
 # atemplate
 
 Arkor の [reactive-state](https://github.com/arkorlab/reactive-state) と [Upwind](https://github.com/arkorlab/upwind) で作るアプリのためのスタックです。
-[pstack](https://github.com/backnotprop/pstack) を土台にしています。
+エージェントが書いた変更を実際にアプリを動かした結果で確かめさせます。テストが通っただけでは終わりにしません。
+確かめ方は次の 3 つです。
 
-オーナーが個人で作っています。Arkor の作者とは関係がありません。
+- 立てたアプリを 2 人 × 2 タブで操作する検証（更新の届き方と権限）
+- 権限の判断への法則のテストとミューテーションテスト
+- 同時に書き込む順番のバグを TLA+ で探すモデル検査
 
-「動いた」と言える証拠を、検証器と形式検証で機械的に出すことを目的にしています。設計は [docs/design.md](docs/design.md) にあります。
+エージェントの作業の進め方は [pstack](https://github.com/backnotprop/pstack) のスキルに任せます。Arkor の公式のものではありません。設計は [docs/design.md](docs/design.md) にあります。
 
 ## 中身
 
@@ -18,11 +21,11 @@ Arkor の [reactive-state](https://github.com/arkorlab/reactive-state) と [Upwi
 | `template/` | アプリの雛形（FVSA、管理ファイル込み） |
 | `formal/` | TLA+ のモデルと形式検証 |
 | `skills/` | Claude Code・Cursor・Codex 向けのスキル（`/atemplate-mode` ほか） |
-| `evals/` | 仕込んだバグの課題で 3 者を比べる計測 |
+| `evals/` | 仕込んだバグの課題で効果を測る計測 |
 
 ## アプリを作る
 
-npm にはまだ出していません。atemplate のリポジトリから動かします。Node 24.15 以上と pnpm 10 が要ります。
+npm にはまだ出していません。atemplate のリポジトリから動かします。
 
 ```sh
 git clone https://github.com/imaimai17468/atemplate.git
@@ -34,21 +37,21 @@ pnpm check                # 型、lint、テスト、fallow、ミューテーシ
 pnpm atemplate verify     # 検証を全部回す
 ```
 
-- Next.js 16.4.5、React 19.3.1、Upwind 0.4.0、reactive-state（固定したコミット）を確かめた版で固定しています。
-- reactive-state は npm に無いので、`atemplate/stack.json` に書いたコミットを `pnpm install` の前に `atemplate/vendor/` へ取ってきます。中身のハッシュも確かめます。
-- pstack も同じ形で入ります。スキルは `.claude/skills/` と `.agents/skills/` に置き、アプリの git には入れません。
-- 書き出したもの（`src/` など）はアプリのものです。管理ファイル（`atemplate/managed.json`）だけを `pnpm atemplate upgrade` が 3-way マージで追従させます。
-- Chromium が無いと画面の検証は止まります。`node node_modules/playwright-core/cli.js install chromium` で入れます。
+- 要るもの: Node 24.15 以上、pnpm 10、画面の検証用の Chromium（`node node_modules/playwright-core/cli.js install chromium`）
+- 固定した版: Next.js 16.4.5、React 19.3.1、Upwind 0.4.0、`atemplate/stack.json` に書いた reactive-state と pstack のコミット
+- `pnpm install` の前に取ってくるもの: reactive-state と pstack。置き場所は `atemplate/vendor/`。中身のハッシュの照合つき
+- pstack のスキルの置き場所: `.claude/skills/` と `.agents/skills/`。git の対象外
+- `pnpm atemplate upgrade` の対象: `atemplate/managed.json` に並べた管理ファイルだけ。3-way マージ。`src/` などは対象外
 
 ## スキルを入れる
 
-作ったアプリには pstack が入っています。別に入れる必要はありません。atemplate のスキルはプラグインとして入れます。アプリの外でも pstack を使うときは、次の pstack の列で入れます。
+atemplate のスキルはプラグインとして入れます。pstack はアプリに入っているので要りません。
 
-| ハーネス | pstack | atemplate |
-| -- | -- | -- |
-| Claude Code | `/plugin marketplace add cursor/plugins` → `/plugin install pstack@cursor-plugins` | `/plugin marketplace add imaimai17468/atemplate` → `/plugin install atemplate@atemplate` |
-| Cursor | `/add-plugin pstack` | このリポジトリをプラグインとして入れる（`.cursor-plugin/plugin.json`） |
-| Codex ほか | `npx skills add backnotprop/pstack` | `npx skills add imaimai17468/atemplate` |
+| ハーネス | 入れ方 |
+| -- | -- |
+| Claude Code | `/plugin marketplace add imaimai17468/atemplate` → `/plugin install atemplate@atemplate` |
+| Cursor | このリポジトリをプラグインとして入れる（`.cursor-plugin/plugin.json`） |
+| Codex ほか | `npx skills add imaimai17468/atemplate` |
 
 入口は `/atemplate-mode` です（Claude Code では `/atemplate:atemplate-mode`）。
 
