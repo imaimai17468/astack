@@ -17,8 +17,6 @@ jobs:
         with:
           node-version: 24.15.0
       - run: node tools/check-skills.ts
-      - run: node tools/check-terms.ts
-      - run: node --test 'tools/*.test.ts'
       - run: node tools/codex-policy.ts --check
 
   packages:

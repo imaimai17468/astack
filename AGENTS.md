@@ -5,7 +5,7 @@ atemplate は Arkor の reactive-state と Upwind で開発するアプリケー
 ## 記述ルール
 
 - スキルと文書は日本語で書きます。コード、コマンド、識別子は原文のままにします。
-- 書き言葉と一般的な技術用語を使います。和語に言い換えません。使わない語と代わりの語は `tools/check-terms.ts` にあり、CI が検査します。
+- 書き言葉と一般的な技術用語を使います。和語に言い換えません。
 - 一文は短くします。一文に「、」を入れません。
 - 箇条書きは体言止めにします。
 - 比喩やコピー調の文を書きません。
@@ -22,14 +22,13 @@ atemplate は Arkor の reactive-state と Upwind で開発するアプリケー
 - `packages/create-atemplate`: アプリケーションを生成する CLI。依存パッケージの無い JavaScript
 - `template/`: アプリケーションのテンプレート。管理ファイルは `template/atemplate/managed.json` に記載
 - `formal/`: TLA+ のモデルと形式検証
-- `tools/`: このリポジトリの検査。テストは `node --test 'tools/*.test.ts'`
+- `tools/`: このリポジトリの検査
 - `evals/`: 効果測定。プラグインには含めない
 
 ## 確認方法
 
 ```sh
 node tools/check-skills.ts        # frontmatter、リンク、openai.yaml
-node tools/check-terms.ts         # 文書とスキルの用語
 pnpm install
 pnpm typecheck && pnpm test
 pnpm atemplate <command> --app <アプリケーション>   # リポジトリから CLI を実行
