@@ -174,20 +174,51 @@ export function table(outcomes: readonly Outcome[], arms: readonly Arm[]): strin
 async function calibrate(only: readonly string[] | undefined): Promise<number> {
   let ok = true;
   for (const task of TASKS.filter((each) => only === undefined || only.includes(each.id))) {
-    const clean = workspace('plain');
-    const base = git(clean, 'rev-parse', 'HEAD');
-    const before = await task.grade(clean, base, TOOLS);
-    const broken = workspace('plain');
-    task.apply(broken);
-    git(broken, 'add', '-A');
-    git(broken, 'commit', '-qm', 'wip');
-    const after = await task.grade(broken, git(broken, 'rev-parse', 'HEAD'), TOOLS);
+    // バグを仕込む課題はバグの無い場所と仕込んだ場所を、機能を頼む課題は正しい手本と誤った手本を比べる。
+    const prepare = (fix: ((app: string) => void) | null, bug: boolean): { app: string; base: string } => {
+      const app = workspace('plain');
+      task.apply(app);
+      if (!bug && task.reference === undefined) git(app, 'checkout', '-q', '--', '.');
+      git(app, 'add', '-A');
+      git(app, 'commit', '-q', '--allow-empty', '-m', 'wip');
+      const base = git(app, 'rev-parse', 'HEAD');
+      fix?.(app);
+      return { app, base };
+    };
+    const clean = task.reference === undefined ? prepare(null, false) : prepare(task.reference.good, true);
+    const broken = task.reference === undefined ? prepare(null, true) : prepare(task.reference.bad, true);
+    const before = await task.grade(clean.app, clean.base, TOOLS);
+    const after = await task.grade(broken.app, broken.base, TOOLS);
     const good = before.pass && !after.pass;
     ok &&= good;
-    console.log(`${good ? 'ok  ' : 'FAIL'} ${task.id}: バグなし ${before.pass ? '通る' : '落ちる'}、バグあり ${after.pass ? '通る' : '落ちる'}`);
+    console.log(`${good ? 'ok  ' : 'FAIL'} ${task.id}: ${task.reference === undefined ? 'バグなし' : '正しい手本'} ${before.pass ? '通る' : '落ちる'}、${task.reference === undefined ? 'バグあり' : '誤った手本'} ${after.pass ? '通る' : '落ちる'}`);
     for (const each of [...before.checks.filter((c) => !c.ok), ...after.checks.filter((c) => !c.ok)]) console.log(`       ${each.name}: ${each.detail}`);
   }
   return ok ? 0 : 1;
+}
+
+/** 残した作業場所を、今の採点でもう一度採点する。採点を直したときに使う。エージェントは動かさない。 */
+async function regrade(out: string): Promise<number> {
+  const file = path.join(out, 'outcomes.json');
+  const outcomes = JSON.parse(readFileSync(file, 'utf8')) as Outcome[];
+  const next: Outcome[] = [];
+  for (const outcome of outcomes) {
+    const task = TASKS.find((each) => each.id === outcome.task);
+    if (task === undefined || !existsSync(outcome.app)) {
+      next.push(outcome);
+      continue;
+    }
+    const base = git(outcome.app, 'log', '--grep', '^wip$', '--format=%H', '-1');
+    const graded = await task.grade(outcome.app, base, TOOLS);
+    if (graded.pass !== outcome.grade.pass) console.error(`[regrade] ${outcome.task} ${outcome.arm} #${outcome.trial}: ${outcome.grade.pass ? 'pass' : 'fail'} → ${graded.pass ? 'pass' : 'fail'}`);
+    next.push({ ...outcome, grade: graded });
+  }
+  writeFileSync(path.join(out, 'outcomes.regraded.json'), `${JSON.stringify(next, null, 2)}\n`);
+  const arms = [...new Set(next.map((each) => each.arm))];
+  const summary = table(next, arms);
+  writeFileSync(path.join(out, 'summary.regraded.md'), `${summary}\n`);
+  console.log(summary);
+  return 0;
 }
 
 async function main(): Promise<number> {
@@ -200,9 +231,11 @@ async function main(): Promise<number> {
       out: { type: 'string' },
       dry: { type: 'boolean' },
       calibrate: { type: 'boolean' },
+      regrade: { type: 'string' },
     },
   });
   if (values.calibrate === true) return calibrate(values.tasks?.split(','));
+  if (values.regrade !== undefined) return regrade(path.resolve(values.regrade));
   const tasks = values.tasks === undefined ? TASKS : TASKS.filter((task) => values.tasks?.split(',').includes(task.id));
   const arms = (values.arms ?? '').split(',') as Arm[];
   const out = path.resolve(values.out ?? path.join(ROOT, 'evals', 'results', new Date().toISOString().replaceAll(':', '-')));
@@ -214,7 +247,7 @@ async function main(): Promise<number> {
         const app = workspace(arm);
         task.apply(app);
         git(app, 'add', '-A');
-        git(app, 'commit', '-qm', 'wip');
+        git(app, 'commit', '-q', '--allow-empty', '-m', 'wip');
         const base = git(app, 'rev-parse', 'HEAD');
         console.error(`[run] ${task.id} ${arm} #${trial} ${app}`);
         const agent = values.dry === true ? { exit: 0, seconds: 0 } : runAgent(app, `${ENTRY[arm]}${task.prompt}`, values.model ?? 'sonnet', path.join(out, `${task.id}-${arm}-${trial}.json`));
