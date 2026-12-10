@@ -32,3 +32,5 @@
 ## 検証
 
 - [2 人 × 2 タブ](two-users.md)
+- [権限マトリクス](matrix.md)
+- [バンドル検査](bundle.md)

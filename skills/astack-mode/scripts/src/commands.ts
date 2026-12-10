@@ -118,6 +118,7 @@ export const COMMANDS: Record<string, Command> = {
       url: { type: 'string' },
       out: { type: 'string' },
       only: { type: 'string' },
+      dir: { type: 'string' },
       json: { type: 'boolean' },
     },
     async run(values, positionals) {
@@ -135,7 +136,7 @@ export const COMMANDS: Record<string, Command> = {
       }
       const out = evidenceDir(values, app);
       const only = typeof values.only === 'string' ? values.only : undefined;
-      const outcome = await verifier.run({ app, config: () => loadConfig(app), url: () => baseUrl(values, app), out, only });
+      const outcome = await verifier.run({ app, config: () => loadConfig(app), url: () => baseUrl(values, app), out, only, options: values });
       console.log(values.json === true ? JSON.stringify(outcome.data, null, 2) : outcome.text);
       return outcome.ok ? 0 : 1;
     },

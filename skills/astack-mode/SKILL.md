@@ -33,6 +33,8 @@ poteto-mode の Non-negotiables に次を足します。
 | -- | -- |
 | どれでも | `astack doctor` |
 | state、setter、表示するもの | `astack verify two-users` |
+| 権限の補助関数、サーバー部、サーバー操作 | `astack verify matrix` |
+| ブラウザで動くモジュール、環境変数、共有モジュール | `astack verify bundle` |
 
 ## 原則
 

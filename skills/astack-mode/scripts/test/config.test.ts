@@ -14,7 +14,8 @@ const fixture = JSON.parse(readFileSync(path.join(import.meta.dirname, '..', 'fi
 
 test('fixture の verify.json を読める', () => {
   const config = parseConfig(fixture, FILE);
-  assert.deepEqual(Object.keys(config.users), ['alice', 'bob', 'carol']);
+  assert.deepEqual(Object.keys(config.users), ['alice', 'bob', 'carol', 'guest']);
+  assert.equal(config.matrix.length, 3);
   assert.equal(config.twoUsers[0]?.write.action, 'fill');
   assert.equal(config.twoUsers[0]?.timeoutMs, 15_000);
 });
@@ -46,4 +47,22 @@ test('fill に value が無ければ断る', () => {
     twoUsers: [{ id: 'x', path: '/', writers: ['alice', 'bob'], write: { role: 'textbox', name: 'T' } }],
   };
   assert.throws(() => parseConfig(json, FILE), /value が要る/);
+});
+
+test('matrix は全員の期待を要る', () => {
+  const json = {
+    users: { alice: { button: 'A' }, bob: { button: 'B' } },
+    matrix: [{ id: 'x', path: '/', read: { role: 'textbox', name: 'T' }, expect: { alice: 'read' } }],
+  };
+  assert.throws(() => parseConfig(json, FILE), /bob が無い/);
+});
+
+test('write があるのに書ける人がいない matrix を断る', () => {
+  const json = {
+    users: { alice: { button: 'A' } },
+    matrix: [
+      { id: 'x', path: '/', read: { role: 'textbox', name: 'T' }, write: { role: 'textbox', name: 'T', value: '{value}' }, expect: { alice: 'read' } },
+    ],
+  };
+  assert.throws(() => parseConfig(json, FILE), /書ける人がいない/);
 });
