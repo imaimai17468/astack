@@ -9,6 +9,14 @@
     "vite.config.ts",
     ".fallowrc.json",
     "mootant.config.ts",
-    "vitest.oracle.config.ts"
+    "vitest.oracle.config.ts",
+    ".claude/settings.json",
+    ".cursor/hooks.json",
+    "astack/rules/always.md",
+    "astack/rules/app.md",
+    "astack/rules/domain.md",
+    "astack/rules/features.md",
+    "astack/rules/reactive.md",
+    "astack/rules/tests.md"
   ]
 }
