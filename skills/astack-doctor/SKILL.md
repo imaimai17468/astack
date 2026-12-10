@@ -24,6 +24,9 @@ CLI は create-astack で作ったアプリに入っています。ほかのア�
 | Upwind | パッケージの版がそろっていない。0.4.0 のアダプタで Next.js 16.5 以上 |
 | 構成 | App Router でない。pages がある。pageExtensions を変えている。cacheComponents が false。webpack で動かす |
 | pstack | 見つからない。0.15.51 以外は警告 |
+| 管理ファイル | 無ければ止める。直されていれば警告（`astack/manifest.json` のハッシュと比べる） |
+| vendor | `astack/vendor/reactive-state` が `astack/stack.json` のコミットでなければ止める |
+| ルール | `astack/rules` の書き出しが古ければ警告 |
 
 対応する版の表は astack のリポジトリの `packages/verify/src/support.ts` にあります。版を上げるときはここを直してテストを足します。
 

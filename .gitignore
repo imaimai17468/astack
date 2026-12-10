@@ -5,3 +5,4 @@ node_modules/
 evidence/
 *.tla.out
 states/
+evals/results/

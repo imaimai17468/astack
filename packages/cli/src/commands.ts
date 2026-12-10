@@ -7,6 +7,7 @@ import { alive, createFixture, instanceDoctor, launch, loadConfig, readLaunch, r
 import { doctor, failed, formatReport } from './doctor.ts';
 import { quick, type Hook } from './quick.ts';
 import { writeRules } from './rules.ts';
+import { formatUpgrade, upgrade } from './upgrade.ts';
 
 export type Values = Record<string, string | boolean | string[] | undefined>;
 
@@ -88,6 +89,24 @@ export const COMMANDS: Record<string, Command> = {
       if (changed.length === 0) console.log('ルールの書き出しは最新');
       else console.log(`${check ? '古い' : '書いた'}: ${changed.join(', ')}`);
       return check && changed.length > 0 ? 1 : 0;
+    },
+  },
+  upgrade: {
+    summary: '対応表に沿って版を上げ、管理ファイルを 3-way マージで更新する',
+    help: [
+      '使い方: astack upgrade [--app <dir>] [--to <astack の ref>] [--local <astack のリポジトリ>]',
+      '',
+      'アプリを作ったときの雛形（astack/manifest.json の astackRef）と上げる先の雛形とアプリの今のファイルを比べる。',
+      '直していない管理ファイルは新しい雛形にする。直したものは git merge-file で混ぜ、ぶつかったら印を残して終了コード 1。',
+      'package.json は雛形が持つ依存とスクリプトだけをキーごとに更新する。src/ には触らない。',
+    ].join('\n'),
+    options: { app: { type: 'string' }, to: { type: 'string' }, local: { type: 'string' } },
+    async run(values) {
+      const app = path.resolve(text(values, 'app', process.cwd()));
+      const local = typeof values.local === 'string' ? path.resolve(values.local) : undefined;
+      const report = await upgrade({ app, to: text(values, 'to', local === undefined ? 'main' : 'local'), ...(local === undefined ? {} : { local }) });
+      console.log(formatUpgrade(report));
+      return report.files.some((each) => each.result === 'conflict') ? 1 : 0;
     },
   },
   quick: {

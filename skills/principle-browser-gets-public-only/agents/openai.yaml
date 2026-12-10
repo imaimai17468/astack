@@ -1,0 +1,3 @@
+# tools/codex-policy.ts が SKILL.md の disable-model-invocation から書く。手で直さない。
+policy:
+  allow_implicit_invocation: false
