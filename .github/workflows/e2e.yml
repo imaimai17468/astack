@@ -1,0 +1,52 @@
+name: e2e
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ASTACK_CACHE: ${{ github.workspace }}/.astack-cache
+      APP: ${{ github.workspace }}/.astack-work/fixture
+    defaults:
+      run:
+        working-directory: skills/astack-mode/scripts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.15.0
+      - uses: actions/cache@v4
+        with:
+          path: .astack-cache
+          key: reactive-state-${{ hashFiles('skills/astack-mode/scripts/src/support.ts') }}
+      - run: npm ci --no-audit --no-fund
+      - run: node node_modules/playwright-core/cli.js install --with-deps chromium
+      - run: ./astack fixture "$APP"
+      - run: ./astack launch --app "$APP" --port 3100 --fresh
+      - run: ./astack verify doctor --app "$APP"
+      - run: ./astack verify two-users --app "$APP" --out "$APP/.astack/evidence/ci"
+      - name: 壊した版で落ちる
+        run: |
+          sed -i 's/  if (!owner \&\& membership === undefined) forbidden();/  \/\/ broken/' "$APP/src/permissions.ts"
+          sleep 10
+          if ./astack verify two-users --app "$APP" --out "$APP/.astack/evidence/ci-broken"; then
+            echo "壊した版で通ってしまった"; exit 1
+          fi
+      - if: always()
+        run: ./astack cleanup --app "$APP"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence
+          path: |
+            .astack-work/fixture/.astack/evidence
+            .astack-work/fixture/.astack/run/dev.log
+          if-no-files-found: ignore
