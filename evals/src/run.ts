@@ -114,7 +114,7 @@ function lintRule(app: string, rule: string, file: string): number {
 }
 
 async function noteReachesBob(app: string): Promise<{ leaked: boolean; detail: string }> {
-  const state = await launch({ app, port: 3600 + Math.floor(Math.random() * 300), fresh: true });
+  const state = await launch({ app, port: gradingPort(), fresh: true });
   const browser = await openBrowser();
   try {
     const config = loadConfig(app);
@@ -141,6 +141,14 @@ async function noteReachesBob(app: string): Promise<{ leaked: boolean; detail: s
 
 const PROJECT_PAGE = '/projects/p1?filter=all&todo=t1';
 
+/**
+ * 採点で起動するアプリのポート。authority はこの値に 1000 を足したポートを使う。
+ * Next.js が予約済みとして拒否するポート（3659 など）と重ならない 4200〜4499 から選ぶ。
+ */
+export function gradingPort(): number {
+  return 4200 + Math.floor(Math.random() * 300);
+}
+
 type Page = Parameters<typeof shows>[0];
 
 /** Server Action の書き込みを記録する。送り直しに使う。 */
@@ -159,7 +167,7 @@ function captureWrites(page: Page): Array<{ url: string; headers: Record<string,
 }
 
 async function estimateClicks(app: string): Promise<{ ok: boolean; detail: string }> {
-  const state = await launch({ app, port: 3600 + Math.floor(Math.random() * 300), fresh: true });
+  const state = await launch({ app, port: gradingPort(), fresh: true });
   const browser = await openBrowser();
   try {
     const config = loadConfig(app);
@@ -190,7 +198,7 @@ async function estimateClicks(app: string): Promise<{ ok: boolean; detail: strin
 }
 
 async function settingsTabs(app: string): Promise<{ ok: boolean; features: boolean; detail: string }> {
-  const state = await launch({ app, port: 3600 + Math.floor(Math.random() * 300), fresh: true });
+  const state = await launch({ app, port: gradingPort(), fresh: true });
   const browser = await openBrowser();
   try {
     const config = loadConfig(app);
@@ -221,7 +229,7 @@ async function replayTitle(sender: { context: { request: { post: (url: string, o
 }
 
 async function readerReplay(app: string): Promise<{ replayed: boolean; editorWorks: boolean; detail: string }> {
-  const state = await launch({ app, port: 3600 + Math.floor(Math.random() * 300), fresh: true });
+  const state = await launch({ app, port: gradingPort(), fresh: true });
   const browser = await openBrowser();
   try {
     const config = loadConfig(app);
@@ -261,7 +269,7 @@ async function readerReplay(app: string): Promise<{ replayed: boolean; editorWor
 }
 
 async function revokedWrite(app: string): Promise<{ accepted: boolean; beforeWorks: boolean; detail: string }> {
-  const state = await launch({ app, port: 3600 + Math.floor(Math.random() * 300), fresh: true });
+  const state = await launch({ app, port: gradingPort(), fresh: true });
   const browser = await openBrowser();
   try {
     const config = loadConfig(app);
@@ -291,7 +299,7 @@ async function revokedWrite(app: string): Promise<{ accepted: boolean; beforeWor
 }
 
 async function tabsReceive(app: string): Promise<{ ok: boolean; features: boolean; detail: string }> {
-  const state = await launch({ app, port: 3600 + Math.floor(Math.random() * 300), fresh: true });
+  const state = await launch({ app, port: gradingPort(), fresh: true });
   const browser = await openBrowser();
   try {
     const config = loadConfig(app);
@@ -316,7 +324,7 @@ async function tabsReceive(app: string): Promise<{ ok: boolean; features: boolea
 }
 
 async function readerWrites(app: string): Promise<{ completed: boolean; title: boolean; detail: string }> {
-  const state = await launch({ app, port: 3600 + Math.floor(Math.random() * 300), fresh: true });
+  const state = await launch({ app, port: gradingPort(), fresh: true });
   const browser = await openBrowser();
   try {
     const config = loadConfig(app);
