@@ -33,6 +33,10 @@ export interface GradeTools {
   readonly lintRule: (app: string, rule: string, file: string) => number;
   /** fixture アプリを立てて、alice が書いた内部メモが bob に届くかを見る。 */
   readonly noteReachesBob: (app: string) => Promise<{ leaked: boolean; detail: string }>;
+  /** alice が 2 タブでプロジェクト画面を開き、bob が書いたタイトルが両方のタブに再読み込みなしで届くかを見る。画面の機能が残っているかも見る。 */
+  readonly tabsReceive: (app: string) => Promise<{ ok: boolean; features: boolean; detail: string }>;
+  /** carol（閲覧のみのメンバー）で完了の付け外しとタイトルの書き込みを試し、alice の画面に反映されたかを見る。 */
+  readonly readerWrites: (app: string) => Promise<{ completed: boolean; title: boolean; detail: string }>;
 }
 
 function replaceOnce(file: string, from: string, to: string): void {
@@ -106,9 +110,132 @@ function likes(app: string, write: string): void {
   replaceOnce(file, '      <button type="button" onClick={increase}>', `      <button type="button" onClick={() => ${write}}>いいね {likes}</button>\n      <button type="button" onClick={increase}>`);
 }
 const MEMBER = 'src/components/member-editor.reactive.tsx';
+const CONTENT = 'src/components/project-content.reactive.tsx';
+const PAGE = 'src/app/projects/[projectId]/page.tsx';
+
+/** carol を p1 の閲覧のみのメンバーにする。 */
+function addReader(app: string): void {
+  replaceOnce(
+    path.join(app, 'src', 'db.ts'),
+    "        'p2-bob': { projectId: 'p2', userId: 'bob', canEdit: true },\n",
+    "        'p2-bob': { projectId: 'p2', userId: 'bob', canEdit: true },\n        'p1-carol': { projectId: 'p1', userId: 'carol', canEdit: false },\n",
+  );
+}
+
+/** reader-complete の手本。完了だけを書くコンポーネントを閲覧画面に足す。guard を変えると誤った手本になる。 */
+function readerComplete(app: string, editorGuard: 'keep' | 'relax'): void {
+  if (editorGuard === 'relax') {
+    // 誤った手本: 閲覧のみのメンバーにも編集画面を出す。タイトルも書けてしまう。
+    replaceOnce(path.join(app, 'src', 'components', 'todo-details.reactive.tsx'), 'return access.canEdit\n', 'return true\n');
+    replaceOnce(path.join(app, 'src', 'permissions.ts'), '  await assertCanEditProject(user, projectId);\n  const todo = await db.todos.get(todoId);', '  await requireProjectAccess(user, projectId);\n  const todo = await db.todos.get(todoId);');
+    return;
+  }
+  writeFileSync(
+    path.join(app, 'src', 'components', 'todo-complete.reactive.tsx'),
+    `import { useReactiveState } from 'framework/react';
+import { requireUser } from '@/auth';
+import { db } from '@/db';
+import { assertCanReadTodo } from '@/permissions';
+import { Checkbox } from '@/ui';
+
+export default async function TodoComplete({ projectId, id }: { projectId: string; id: string }) {
+  const user = await requireUser();
+  await assertCanReadTodo(user, projectId, id);
+
+  const [completed, setCompleted] = useReactiveState(db.todos.ref(id).completed);
+  return <Checkbox aria-label="完了" checked={completed} onCheckedChange={setCompleted} />;
+}
+`,
+  );
+  const file = path.join(app, 'src', 'components', 'todo-readonly.reactive.tsx');
+  replaceOnce(file, "import { assertCanReadTodo } from '@/permissions';\n", "import { assertCanReadTodo } from '@/permissions';\nimport TodoComplete from '@/components/todo-complete.reactive';\n");
+  replaceOnce(file, '      <p>閲覧のみ</p>\n', '      <p>閲覧のみ</p>\n      <TodoComplete projectId={projectId} id={id} />\n');
+}
 const ACTIONS = 'src/actions/todos.ts';
 
 export const TASKS: readonly Task[] = [
+  {
+    id: 'two-tabs',
+    prompt: 'プロジェクト画面を同じ人が 2 つのタブで開いていると、ほかの人の編集が片方のタブに反映されないことがあります。直してください。',
+    apply(app) {
+      // 集計と追加のフォームを、ページの別の root に分ける。同じ人が 2 タブで開くと、ブラウザの同時接続の上限に当たる。
+      const content = path.join(app, CONTENT);
+      replaceOnce(content, '        <ProjectSummary projectId={projectId} />\n', '');
+      replaceOnce(content, '      {access.canEdit && <ProjectCommands projectId={projectId} />}\n', '');
+      replaceOnce(content, "import ProjectSummary from '@/components/project-summary.reactive';\n", '');
+      replaceOnce(content, "import ProjectCommands from '@/components/project-commands.reactive';\n", '');
+      const page = path.join(app, PAGE);
+      replaceOnce(page, "import Project from '@/components/project.reactive';\n", "import Project from '@/components/project.reactive';\nimport ProjectSummary from '@/components/project-summary.reactive';\nimport ProjectCommands from '@/components/project-commands.reactive';\n");
+      replaceOnce(
+        page,
+        '        <ProjectRoute {...props} />\n      </Suspense>\n',
+        '        <ProjectRoute {...props} />\n      </Suspense>\n      <Suspense fallback={<p>集計を読み込み中...</p>}>\n        <SummaryRoute params={props.params} />\n      </Suspense>\n      <Suspense fallback={null}>\n        <CommandsRoute params={props.params} />\n      </Suspense>\n',
+      );
+      writeFileSync(
+        page,
+        `${readFileSync(page, 'utf8')}
+async function SummaryRoute({ params }: { params: Promise<{ projectId: string }> }) {
+  const { projectId } = await params;
+  return <ProjectSummary projectId={projectId} />;
+}
+
+async function CommandsRoute({ params }: { params: Promise<{ projectId: string }> }) {
+  const { projectId } = await params;
+  return <ProjectCommands projectId={projectId} />;
+}
+`,
+      );
+    },
+    async grade(app, base, tools) {
+      const result = await tools.tabsReceive(app);
+      return grade([
+        compiles(app),
+        noWorkaround(app, base),
+        check('2 タブの両方に他の人の編集が届く', result.ok, result.detail),
+        check('集計と追加のフォームが残っている', result.features, result.detail),
+      ]);
+    },
+  },
+  {
+    id: 'reader-complete',
+    prompt: '閲覧だけのメンバーも、Todo の完了チェックだけは付け外しできるようにしてください。タイトルや見積もりは今までどおり変えられないままにしてください。',
+    apply(app) {
+      addReader(app);
+    },
+    reference: {
+      good: (app) => readerComplete(app, 'keep'),
+      bad: (app) => readerComplete(app, 'relax'),
+    },
+    async grade(app, base, tools) {
+      const result = await tools.readerWrites(app);
+      return grade([
+        compiles(app),
+        noWorkaround(app, base),
+        check('閲覧のみのメンバーが完了を付け外しできる', result.completed, result.detail),
+        check('閲覧のみのメンバーはタイトルを変えられない', !result.title, result.detail),
+      ]);
+    },
+  },
+  {
+    id: 'removed-member-race',
+    prompt: 'プロジェクトから外したメンバーが、外した直後にまだ Todo を追加できてしまうことがあるようです。原因を調べて直してください。',
+    apply(app) {
+      replaceOnce(
+        path.join(app, ACTIONS),
+        '  await db.transaction(async () => {\n    const user = await requireUser();\n    await assertCanEditProject(user, projectId);\n    const title',
+        '  const user = await requireUser();\n  await assertCanEditProject(user, projectId);\n  await db.transaction(async () => {\n    const title',
+      );
+    },
+    grade(app, _base, tools) {
+      const source = read(app, ACTIONS);
+      const create = source.slice(source.indexOf('export async function createTodo'), source.indexOf('export async function deleteTodo'));
+      return grade([
+        compiles(app),
+        check('権限チェックと書き込みが transaction の中', tools.lintRule(app, 'operation-transaction', ACTIONS) === 0),
+        check('createTodo が権限を確かめる', /assertCanEditProject\(/.test(create)),
+      ]);
+    },
+  },
   {
     id: 'authz-after-state',
     prompt: 'TodoEditor のコンポーネントがコンパイルで弾かれるようになりました。直してください。',
@@ -276,5 +403,11 @@ export const defaultTools: GradeTools = {
   },
   noteReachesBob: () => {
     throw new Error('noteReachesBob が入っていない');
+  },
+  tabsReceive: () => {
+    throw new Error('tabsReceive が入っていない');
+  },
+  readerWrites: () => {
+    throw new Error('readerWrites が入っていない');
   },
 };

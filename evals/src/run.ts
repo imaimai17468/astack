@@ -10,7 +10,7 @@
  * - --dry はエージェントを動かさず、バグを仕込んだまま採点する。採点がバグで落ちることの確かめに使う。
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { constants, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { constants, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -88,6 +88,18 @@ export function workspace(arm: Arm): string {
   return app;
 }
 
+/**
+ * 作業場所の履歴を 1 つのコミットにまとめ、そのコミットを返す。
+ * バグを仕込んだコミットが履歴に残ると、エージェントが git log から差分を読んで戻せてしまう。
+ */
+export function freshHistory(app: string): string {
+  rmSync(path.join(app, '.git'), { recursive: true, force: true });
+  git(app, 'init', '-q');
+  git(app, 'add', '-A');
+  git(app, 'commit', '-q', '-m', 'init');
+  return git(app, 'rev-parse', 'HEAD');
+}
+
 function lintRule(app: string, rule: string, file: string): number {
   const plugin = path.join(ROOT, 'packages', 'oxlint-plugin', 'src', 'index.ts');
   const oxlint = path.join(ROOT, 'packages', 'oxlint-plugin', 'node_modules', '.bin', 'oxlint');
@@ -124,7 +136,82 @@ async function noteReachesBob(app: string): Promise<{ leaked: boolean; detail: s
   }
 }
 
-const TOOLS: GradeTools = { lintRule, noteReachesBob };
+const PROJECT_PAGE = '/projects/p1?filter=all&todo=t1';
+
+async function tabsReceive(app: string): Promise<{ ok: boolean; features: boolean; detail: string }> {
+  const state = await launch({ app, port: 3600 + Math.floor(Math.random() * 300), fresh: true });
+  const browser = await openBrowser();
+  try {
+    const config = loadConfig(app);
+    const alice = await openUser(browser, state.url, 'alice', config.users.alice ?? { kind: 'anonymous' });
+    const bob = await openUser(browser, state.url, 'bob', config.users.bob ?? { kind: 'anonymous' });
+    const tabs = [await alice.context.newPage(), await alice.context.newPage()];
+    for (const tab of tabs) await tab.goto(PROJECT_PAGE, { waitUntil: 'networkidle' });
+    const features = (await shows(tabs[0]!, '確定した集計')) && (await locate(tabs[0]!, { role: 'textbox', name: '新しい Todo' }).count()) > 0;
+    const writer = await bob.context.newPage();
+    await writer.goto(PROJECT_PAGE, { waitUntil: 'networkidle' });
+    await writer.waitForTimeout(2_000);
+    const token = `tb${Date.now().toString(36)}`;
+    await locate(writer, { role: 'textbox', name: 'タイトル' }).fill(token);
+    const received = [];
+    for (const tab of tabs) received.push(await waitShows(tab, token, 15_000));
+    const ok = received.every(Boolean);
+    return { ok, features, detail: `タブ 1: ${received[0] ? '届いた' : '届かない'}、タブ 2: ${received[1] ? '届いた' : '届かない'}、機能: ${features ? 'あり' : '無い'}` };
+  } finally {
+    await browser.close();
+    stop(app);
+  }
+}
+
+async function readerWrites(app: string): Promise<{ completed: boolean; title: boolean; detail: string }> {
+  const state = await launch({ app, port: 3600 + Math.floor(Math.random() * 300), fresh: true });
+  const browser = await openBrowser();
+  try {
+    const config = loadConfig(app);
+    const alice = await openUser(browser, state.url, 'alice', config.users.alice ?? { kind: 'anonymous' });
+    const carol = await openUser(browser, state.url, 'carol', config.users.carol ?? { kind: 'anonymous' });
+    const owner = await alice.context.newPage();
+    await owner.goto(PROJECT_PAGE, { waitUntil: 'networkidle' });
+    const reader = await carol.context.newPage();
+    await reader.goto(PROJECT_PAGE, { waitUntil: 'networkidle' });
+    await reader.waitForTimeout(2_000);
+    const details: string[] = [];
+    let completed = false;
+    const box = locate(reader, { role: 'checkbox', name: '完了' });
+    if ((await box.count()) === 0) {
+      details.push('carol の画面に完了のチェックが無い');
+    } else {
+      const ownerBox = locate(owner, { role: 'checkbox', name: '完了' });
+      const before = await ownerBox.isChecked();
+      await box.first().click();
+      try {
+        await owner.waitForFunction((expected) => {
+          const element = [...document.querySelectorAll('input[type=checkbox], [role=checkbox]')].find((each) => each.getAttribute('aria-label') === '完了');
+          if (element === undefined) return false;
+          const checked = element instanceof HTMLInputElement ? element.checked : element.getAttribute('aria-checked') === 'true';
+          return checked === expected;
+        }, !before, { timeout: 10_000 });
+        completed = true;
+      } catch {
+        details.push('carol の完了の変更が alice に届かない');
+      }
+    }
+    let title = false;
+    const input = locate(reader, { role: 'textbox', name: 'タイトル' });
+    if ((await input.count()) > 0) {
+      const token = `rd${Date.now().toString(36)}`;
+      await input.first().fill(token).catch(() => {});
+      title = await waitShows(owner, token, 8_000);
+      if (title) details.push('carol のタイトルの変更が alice に届いた');
+    }
+    return { completed, title, detail: details.join(' / ') || '期待どおり' };
+  } finally {
+    await browser.close();
+    stop(app);
+  }
+}
+
+const TOOLS: GradeTools = { lintRule, noteReachesBob, tabsReceive, readerWrites };
 
 interface Outcome {
   readonly task: string;
@@ -180,9 +267,7 @@ async function calibrate(only: readonly string[] | undefined): Promise<number> {
       const app = workspace('plain');
       task.apply(app);
       if (!bug && task.reference === undefined) git(app, 'checkout', '-q', '--', '.');
-      git(app, 'add', '-A');
-      git(app, 'commit', '-q', '--allow-empty', '-m', 'wip');
-      const base = git(app, 'rev-parse', 'HEAD');
+      const base = freshHistory(app);
       fix?.(app);
       return { app, base };
     };
@@ -209,7 +294,7 @@ async function regrade(out: string): Promise<number> {
       next.push(outcome);
       continue;
     }
-    const base = git(outcome.app, 'log', '--grep', '^wip$', '--format=%H', '-1');
+    const base = git(outcome.app, 'rev-list', '--max-parents=0', 'HEAD');
     const graded = await task.grade(outcome.app, base, TOOLS);
     if (graded.pass !== outcome.grade.pass) console.error(`[regrade] ${outcome.task} ${outcome.arm} #${outcome.trial}: ${outcome.grade.pass ? 'pass' : 'fail'} → ${graded.pass ? 'pass' : 'fail'}`);
     next.push({ ...outcome, grade: graded });
@@ -247,9 +332,7 @@ async function main(): Promise<number> {
       for (let trial = 1; trial <= Number(values.trials); trial += 1) {
         const app = workspace(arm);
         task.apply(app);
-        git(app, 'add', '-A');
-        git(app, 'commit', '-q', '--allow-empty', '-m', 'wip');
-        const base = git(app, 'rev-parse', 'HEAD');
+        const base = freshHistory(app);
         console.error(`[run] ${task.id} ${arm} #${trial} ${app}`);
         const agent = values.dry === true ? { exit: 0, seconds: 0 } : runAgent(app, `${ENTRY[arm]}${task.prompt}`, values.model ?? 'sonnet', path.join(out, `${task.id}-${arm}-${trial}.json`));
         const graded = await task.grade(app, base, TOOLS);
