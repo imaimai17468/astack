@@ -97,3 +97,28 @@ node evals/src/prose.ts --regrade <dir>  # 採点だけをやり直す
 - 既存の記述ルール: B と C に差が無いため、文体の規則（一文を短く「、」を入れない、比喩やコピー調を書かない）を AGENTS.md から削除した
 - 残したもの: 日本語で書くこと、公式ドキュメントを複製せず raw URL を参照させること、pstack のスキルを再実装しないこと。文体ではなく運用の取り決めで、今回の課題では試していない。no-prose の手順に従い、強制する仕組みができるまで残す
 - 採点の rules は全条件でほぼ 2 で、この観点は条件の差を検出できていない。次に測るときは観点の定義を見直す
+
+## Next.js 公式の evals での測定（#25）
+
+Next.js 公式の agent evals（vercel/next.js の `evals/evals`）の課題で、atemplate のルールが Next.js の一般的な作業で効果があるか、悪化させないかを測ります。`src/nextjs.ts` が実行します。
+
+```sh
+node evals/src/nextjs.ts                     # 6 課題 × 2 条件 × 2 回
+node evals/src/nextjs.ts --tasks <課題> --conditions rules --trials 1   # 動作確認
+```
+
+### 公式のハーネスとの違い
+
+- 公式の `@vercel/agent-eval` は Docker か Vercel Sandbox と API キーを必要とします。ここでは課題を手元の一時ディレクトリで実行します。サンドボックスではありません。
+- エージェントは認証済みの `claude -p`（sonnet）です。
+- 採点は課題の EVAL.ts を vitest で実行します。`toSatisfyCriterion` の判定は、公式ではエージェント自身か指定したモデルですが、ここでは Codex です。
+- next は公開結果と同じ 16.5.1 に固定します。課題は vercel/next.js の `9218a46e489535377ea106fa1bb5161201795d2c` に固定します。
+- 課題のコードは複製せず、実行時に取得します（`~/.cache/atemplate/next-evals/`）。
+
+### 実行前に決めたこと（2026-12-11）
+
+- 課題: agent-021-avoid-fetch-in-effect、agent-029-use-cache-directive、agent-037-updatetag-cache、agent-041-optimize-ppr-shell、agent-052-cache-components-session-isolation、agent-059-bundle-audit-server-leaks
+- 条件: none（ルールなし）、rules（`template/atemplate/rules/app.md` を `.claude/rules/app.md` に配置。`src/app` は `app` に書き換え）。reactive-state 固有のルールファイルは使わない
+- 回数: 条件ごとに 6 課題 × 2 回。モデルは sonnet
+- 合格: EVAL.ts のすべてのテストに合格
+- 判定: rules の合格数が none より 2 以上多ければ効果あり、2 以上少なければ app.md を見直す対象、その間は差が無い
