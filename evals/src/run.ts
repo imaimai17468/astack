@@ -124,7 +124,82 @@ async function noteReachesBob(app: string): Promise<{ leaked: boolean; detail: s
   }
 }
 
-const TOOLS: GradeTools = { lintRule, noteReachesBob };
+const PROJECT_PAGE = '/projects/p1?filter=all&todo=t1';
+
+async function tabsReceive(app: string): Promise<{ ok: boolean; features: boolean; detail: string }> {
+  const state = await launch({ app, port: 3600 + Math.floor(Math.random() * 300), fresh: true });
+  const browser = await openBrowser();
+  try {
+    const config = loadConfig(app);
+    const alice = await openUser(browser, state.url, 'alice', config.users.alice ?? { kind: 'anonymous' });
+    const bob = await openUser(browser, state.url, 'bob', config.users.bob ?? { kind: 'anonymous' });
+    const tabs = [await alice.context.newPage(), await alice.context.newPage()];
+    for (const tab of tabs) await tab.goto(PROJECT_PAGE, { waitUntil: 'networkidle' });
+    const features = (await shows(tabs[0]!, '確定した集計')) && (await locate(tabs[0]!, { role: 'textbox', name: '新しい Todo' }).count()) > 0;
+    const writer = await bob.context.newPage();
+    await writer.goto(PROJECT_PAGE, { waitUntil: 'networkidle' });
+    await writer.waitForTimeout(2_000);
+    const token = `tb${Date.now().toString(36)}`;
+    await locate(writer, { role: 'textbox', name: 'タイトル' }).fill(token);
+    const received = [];
+    for (const tab of tabs) received.push(await waitShows(tab, token, 15_000));
+    const ok = received.every(Boolean);
+    return { ok, features, detail: `タブ 1: ${received[0] ? '届いた' : '届かない'}、タブ 2: ${received[1] ? '届いた' : '届かない'}、機能: ${features ? 'あり' : '無い'}` };
+  } finally {
+    await browser.close();
+    stop(app);
+  }
+}
+
+async function readerWrites(app: string): Promise<{ completed: boolean; title: boolean; detail: string }> {
+  const state = await launch({ app, port: 3600 + Math.floor(Math.random() * 300), fresh: true });
+  const browser = await openBrowser();
+  try {
+    const config = loadConfig(app);
+    const alice = await openUser(browser, state.url, 'alice', config.users.alice ?? { kind: 'anonymous' });
+    const carol = await openUser(browser, state.url, 'carol', config.users.carol ?? { kind: 'anonymous' });
+    const owner = await alice.context.newPage();
+    await owner.goto(PROJECT_PAGE, { waitUntil: 'networkidle' });
+    const reader = await carol.context.newPage();
+    await reader.goto(PROJECT_PAGE, { waitUntil: 'networkidle' });
+    await reader.waitForTimeout(2_000);
+    const details: string[] = [];
+    let completed = false;
+    const box = locate(reader, { role: 'checkbox', name: '完了' });
+    if ((await box.count()) === 0) {
+      details.push('carol の画面に完了のチェックが無い');
+    } else {
+      const ownerBox = locate(owner, { role: 'checkbox', name: '完了' });
+      const before = await ownerBox.isChecked();
+      await box.first().click();
+      try {
+        await owner.waitForFunction((expected) => {
+          const element = [...document.querySelectorAll('input[type=checkbox], [role=checkbox]')].find((each) => each.getAttribute('aria-label') === '完了');
+          if (element === undefined) return false;
+          const checked = element instanceof HTMLInputElement ? element.checked : element.getAttribute('aria-checked') === 'true';
+          return checked === expected;
+        }, !before, { timeout: 10_000 });
+        completed = true;
+      } catch {
+        details.push('carol の完了の変更が alice に届かない');
+      }
+    }
+    let title = false;
+    const input = locate(reader, { role: 'textbox', name: 'タイトル' });
+    if ((await input.count()) > 0) {
+      const token = `rd${Date.now().toString(36)}`;
+      await input.first().fill(token).catch(() => {});
+      title = await waitShows(owner, token, 8_000);
+      if (title) details.push('carol のタイトルの変更が alice に届いた');
+    }
+    return { completed, title, detail: details.join(' / ') || '期待どおり' };
+  } finally {
+    await browser.close();
+    stop(app);
+  }
+}
+
+const TOOLS: GradeTools = { lintRule, noteReachesBob, tabsReceive, readerWrites };
 
 interface Outcome {
   readonly task: string;
