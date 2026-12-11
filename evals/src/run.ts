@@ -1,12 +1,15 @@
 /**
  * 3 者（素、pstack だけ、pstack と atemplate）を同じ課題で比べる。設計 12 章。
  *
- *   node evals/src/run.ts [--tasks a,b] [--arms plain,pstack,atemplate] [--trials 1] [--model sonnet] [--out <dir>] [--dry]
+ *   node evals/src/run.ts [--tasks a,b] [--arms plain,pstack,atemplate] [--trials 1] [--model sonnet] [--budget <USD>] [--out <dir>] [--dry]
+ *   node evals/src/run.ts --stats <dir>
  *
  * - 土台は reactive-state の fixture アプリ。1 回作って写す。
  * - 違いは .claude/skills に置くスキルと、atemplate ならルールの書き出しだけ。プロンプトの頭に入口のスラッシュコマンドを付ける。
  * - claude -p を --setting-sources project で動かす。利用者の全体の設定やスキルは混ぜない。
- * - 採点は tasks.ts の決定的な検査。結果は --out に JSON と表で残す。
+ * - 採点は tasks.ts の決定的な検査。結果は --out（既定はキャッシュの results/）に JSON と表で残す。
+ * - 表は合否と、費用・所要時間・ターン数の中央値。--stats は保存した結果から表を作り直す。
+ * - --budget はエージェントの費用の合計が上限に達したら、新しい回を始めない。
  * - --dry はエージェントを動かさず、バグを仕込んだまま採点する。採点がバグで落ちることの確かめに使う。
  */
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -378,7 +381,7 @@ export interface Outcome {
   readonly arm: Arm;
   readonly trial: number;
   readonly grade: Grade;
-  readonly agent: { readonly exit: number | null; readonly seconds: number; readonly cost?: number };
+  readonly agent: { readonly exit: number | null; readonly seconds: number; readonly cost?: number; readonly turns?: number };
   readonly app: string;
 }
 
@@ -391,13 +394,72 @@ function runAgent(app: string, prompt: string, model: string, out: string): Outc
     maxBuffer: 256 * 1024 * 1024,
   });
   writeFileSync(out, result.stdout ?? '');
-  let cost: number | undefined;
+  return { exit: result.status, seconds: Math.round((Date.now() - started) / 1000), ...usage(result.stdout ?? '') };
+}
+
+/** claude -p の JSON 出力から費用とターン数を取り出す。読めない値は含めない。 */
+export function usage(stdout: string): { cost?: number; turns?: number } {
   try {
-    cost = (JSON.parse(result.stdout) as { total_cost_usd?: number }).total_cost_usd;
+    const parsed = JSON.parse(stdout) as { total_cost_usd?: unknown; num_turns?: unknown };
+    return {
+      ...(typeof parsed.total_cost_usd === 'number' ? { cost: parsed.total_cost_usd } : {}),
+      ...(typeof parsed.num_turns === 'number' ? { turns: parsed.num_turns } : {}),
+    };
   } catch {
-    cost = undefined;
+    return {};
   }
-  return { exit: result.status, seconds: Math.round((Date.now() - started) / 1000), ...(cost === undefined ? {} : { cost }) };
+}
+
+export function median(values: readonly number[]): number | undefined {
+  if (values.length === 0) return undefined;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[middle] : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
+}
+
+const known = (values: ReadonlyArray<number | undefined>): number[] => values.filter((each): each is number => each !== undefined);
+const money = (value: number | undefined): string => (value === undefined ? '-' : `$${value.toFixed(2)}`);
+const plain = (value: number | undefined): string => (value === undefined ? '-' : String(Math.round(value)));
+
+/** 3 者ごとの合否以外の指標。費用・所要時間・ターン数の中央値と、合格 1 回あたりの費用。 */
+export function stats(outcomes: readonly Outcome[], arms: readonly Arm[]): string {
+  const lines = ['| 3 者 | 合格 | 費用の中央値 | 合格 1 回あたりの費用 | 所要時間の中央値（秒） | ターン数の中央値 |', '| -- | -- | -- | -- | -- | -- |'];
+  for (const arm of arms) {
+    const runs = outcomes.filter((each) => each.arm === arm);
+    const passes = runs.filter((each) => each.grade.pass).length;
+    const costs = known(runs.map((each) => each.agent.cost));
+    const total = costs.length === runs.length && passes > 0 ? costs.reduce((a, b) => a + b, 0) / passes : undefined;
+    lines.push(`| ${arm} | ${passes}/${runs.length} | ${money(median(costs))} | ${money(total)} | ${plain(median(runs.map((each) => each.agent.seconds)))} | ${plain(median(known(runs.map((each) => each.agent.turns))))} |`);
+  }
+  const tasks = [...new Set(outcomes.map((each) => each.task))];
+  lines.push('', `| 課題（費用の中央値 / ターン数の中央値） | ${arms.join(' | ')} |`, `| -- | ${arms.map(() => '--').join(' | ')} |`);
+  for (const task of tasks) {
+    const cells = arms.map((arm) => {
+      const runs = outcomes.filter((each) => each.task === task && each.arm === arm);
+      return runs.length === 0 ? '-' : `${money(median(known(runs.map((each) => each.agent.cost))))} / ${plain(median(known(runs.map((each) => each.agent.turns))))}`;
+    });
+    lines.push(`| ${task} | ${cells.join(' | ')} |`);
+  }
+  return lines.join('\n');
+}
+
+/** 保存した結果から表を作り直す。古い結果に無いターン数は、各回のエージェントの出力から補う。 */
+function restat(out: string): number {
+  const file = existsSync(path.join(out, 'outcomes.regraded.json')) ? path.join(out, 'outcomes.regraded.json') : path.join(out, 'outcomes.json');
+  const outcomes = (JSON.parse(readFileSync(file, 'utf8')) as Outcome[]).map((each) => {
+    const transcript = path.join(out, `${each.task}-${each.arm}-${each.trial}.json`);
+    return existsSync(transcript) ? { ...each, agent: { ...each.agent, ...usage(readFileSync(transcript, 'utf8')) } } : each;
+  });
+  const arms = [...new Set(outcomes.map((each) => each.arm))];
+  const summary = `${table(outcomes, arms)}\n\n${stats(outcomes, arms)}`;
+  writeFileSync(path.join(out, 'summary.md'), `${summary}\n`);
+  console.log(summary);
+  return 0;
+}
+
+/** 費用の上限。合計が上限に達したら新しい回を始めない。 */
+export function overBudget(outcomes: readonly Outcome[], budget: number | undefined): boolean {
+  return budget !== undefined && outcomes.reduce((sum, each) => sum + (each.agent.cost ?? 0), 0) >= budget;
 }
 
 export function table(outcomes: readonly Outcome[], arms: readonly Arm[]): string {
@@ -462,7 +524,7 @@ async function regrade(out: string): Promise<number> {
   }
   writeFileSync(path.join(out, 'outcomes.regraded.json'), `${JSON.stringify(next, null, 2)}\n`);
   const arms = [...new Set(next.map((each) => each.arm))];
-  const summary = table(next, arms);
+  const summary = `${table(next, arms)}\n\n${stats(next, arms)}`;
   writeFileSync(path.join(out, 'summary.regraded.md'), `${summary}\n`);
   console.log(summary);
   return 0;
@@ -523,39 +585,56 @@ async function main(): Promise<number> {
       arms: { type: 'string', default: 'plain,pstack,atemplate' },
       trials: { type: 'string', default: '1' },
       model: { type: 'string', default: 'sonnet' },
+      budget: { type: 'string' },
       out: { type: 'string' },
       dry: { type: 'boolean' },
       calibrate: { type: 'boolean' },
       regrade: { type: 'string' },
+      stats: { type: 'string' },
     },
   });
   if (values.calibrate === true) return calibrate(values.tasks?.split(','));
   if (values.regrade !== undefined) return regrade(path.resolve(values.regrade));
+  if (values.stats !== undefined) return restat(path.resolve(values.stats));
   const tasks = values.tasks === undefined ? TASKS : TASKS.filter((task) => values.tasks?.split(',').includes(task.id));
   const arms = (values.arms ?? '').split(',') as Arm[];
-  const out = path.resolve(values.out ?? path.join(ROOT, 'evals', 'results', new Date().toISOString().replaceAll(':', '-')));
+  const budget = values.budget === undefined ? undefined : Number(values.budget);
+  const out = path.resolve(values.out ?? path.join(CACHE, 'results', new Date().toISOString().replaceAll(':', '-')));
   mkdirSync(out, { recursive: true });
-  const outcomes: Outcome[] = [];
+  const jobs: Array<{ task: (typeof TASKS)[number]; arm: Arm; trial: number }> = [];
   for (const task of tasks) {
     for (const arm of values.dry === true ? (['plain'] as Arm[]) : arms) {
-      for (let trial = 1; trial <= Number(values.trials); trial += 1) {
-        const app = workspace(arm);
-        task.apply(app);
-        const base = freshHistory(app);
-        console.error(`[run] ${task.id} ${arm} #${trial} ${app}`);
-        const agent = values.dry === true ? { exit: 0, seconds: 0 } : runAgent(app, `${ENTRY[arm]}${task.prompt}`, values.model ?? 'sonnet', path.join(out, `${task.id}-${arm}-${trial}.json`));
-        const graded = await safeGrade(task, app, base);
-        outcomes.push({ task: task.id, arm, trial, grade: graded, agent, app });
-        console.error(`[run] ${task.id} ${arm} #${trial}: ${graded.pass ? 'pass' : 'fail'} ${graded.checks.filter((each) => !each.ok).map((each) => each.name).join(', ')}`);
-        writeFileSync(path.join(out, 'outcomes.json'), `${JSON.stringify(outcomes, null, 2)}\n`);
-      }
+      for (let trial = 1; trial <= Number(values.trials); trial += 1) jobs.push({ task, arm, trial });
     }
   }
-  const summary = table(outcomes, values.dry === true ? ['plain'] : arms);
+  // 1 回ずつ順に実行する。エージェントが立てる dev サーバーのポートが重なると、別の回のアプリを見てしまうため。
+  const outcomes: Outcome[] = [];
+  let skipped = 0;
+  for (const { task, arm, trial } of jobs) {
+    if (overBudget(outcomes, budget)) {
+      skipped += 1;
+      continue;
+    }
+    outcomes.push(values.dry === true ? await dryRun(task, arm, trial) : await runTask(task, arm, trial, values.model ?? 'sonnet', out));
+    writeFileSync(path.join(out, 'outcomes.json'), `${JSON.stringify(outcomes, null, 2)}\n`);
+  }
+  const shown = values.dry === true ? (['plain'] as Arm[]) : arms;
+  const summary = `${table(outcomes, shown)}\n\n${stats(outcomes, shown)}`;
   writeFileSync(path.join(out, 'summary.md'), `${summary}\n`);
   console.log(summary);
+  if (skipped > 0) console.log(`\n費用の上限 $${budget} に達したため、${skipped} 回を実行しなかった。`);
   console.log(`\n結果: ${out}`);
   return 0;
+}
+
+/** --dry: エージェントを動かさず、バグを仕込んだまま採点する。 */
+async function dryRun(task: (typeof TASKS)[number], arm: Arm, trial: number): Promise<Outcome> {
+  const app = workspace(arm);
+  task.apply(app);
+  const base = freshHistory(app);
+  const graded = await safeGrade(task, app, base);
+  console.error(`[dry] ${task.id}: ${graded.pass ? 'pass' : 'fail'}`);
+  return { task: task.id, arm, trial, grade: graded, agent: { exit: 0, seconds: 0 }, app };
 }
 
 if (import.meta.main) process.exitCode = await main();
