@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { ADDED_RULES, agentsFor, decide, median, type Judged, type Scores } from '../src/prose.ts';
+import { ADDED_RULES, agentsFor, decide, median, notWorse, summarize, type Judged, type Scores } from '../src/prose.ts';
 
 const AGENTS = readFileSync(path.join(import.meta.dirname, '..', '..', 'AGENTS.md'), 'utf8');
 
@@ -49,4 +49,13 @@ test('1 点以上高く、どの観点も下がらない場合だけ残す', () 
 test('採点に失敗した回は数えず、採点が無ければ残さない', () => {
   const failed: Judged[] = [{ task: 't', condition: 'A', trial: 1, scores: null, reason: '' }, ...runs('B', [1])];
   assert.equal(decide(failed).addedRules, false);
+});
+
+test('比較では head が 0.5 点以上下がるか、どれかの観点が 1 点以上下がれば不合格', () => {
+  const base = summarize(runs('B', [3, 3, 3]), 'B');
+  assert.equal(notWorse(summarize(runs('A', [3, 3, 3]), 'A'), base), true);
+  assert.equal(notWorse(summarize(runs('A', [2, 2, 2]), 'A'), base), false);
+  const oneDrop: Judged[] = runs('A', [4, 4, 4]).map((each) => ({ ...each, scores: { ...all(4), accuracy: 2 } }));
+  assert.equal(notWorse(summarize(oneDrop, 'A'), base), false);
+  assert.equal(notWorse(summarize([], 'A'), base), false);
 });

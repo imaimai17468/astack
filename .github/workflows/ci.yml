@@ -18,6 +18,7 @@ jobs:
           node-version: 24.15.0
       - run: node tools/check-skills.ts
       - run: node tools/codex-policy.ts --check
+      - run: node --test 'tools/*.test.ts'
 
   packages:
     runs-on: ubuntu-latest

@@ -1,0 +1,3 @@
+#!/bin/sh
+# エージェント向けの文（skills/ ほか）の変更は、測定結果が無いと push できない。tools/guidance-gate.ts を参照。
+exec node "$(git rev-parse --show-toplevel)/tools/guidance-gate.ts" pre-push
