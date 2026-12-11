@@ -171,3 +171,30 @@ node evals/src/nextjs.ts --tasks <課題> --conditions rules --trials 1   # 動�
 - 作業場所の履歴を 1 つのコミットにまとめる `freshHistory` に変更しました。較正は変更後も通ります。
 - このため、既存のバグの課題（authz-after-state、server-value-leak、setter-in-onload、check-outside-transaction、stale-generated、rename-project）も 3 者 × 1 回で実行し直します。like-counter は `wip` のコミットが空なので対象外です。
 - 回数は合計 33 回（新しい 3 課題 × 3 者 × 2 回、既存の 6 課題 × 3 者 × 1 回）。費用の目安は全体で $20 以下です。
+
+### 結果（2026-12-11、sonnet、42 回、エージェントの費用 $13.46）
+
+新しい 3 課題（two-tabs は差が 1 回分だったため 2 回を追加し、計 4 回）:
+
+| 課題 | plain | pstack | atemplate |
+| -- | -- | -- | -- |
+| two-tabs | 1/4 | 3/4 | 4/4 |
+| reader-complete | 2/2 | 2/2 | 2/2 |
+| removed-member-race | 2/2 | 2/2 | 2/2 |
+
+既存の課題（履歴の漏洩を修正した後に 1 回ずつ実行し直した結果）:
+
+| 課題 | plain | pstack | atemplate |
+| -- | -- | -- | -- |
+| authz-after-state | 1/1 | 1/1 | 1/1 |
+| server-value-leak | 1/1 | 1/1 | 1/1 |
+| setter-in-onload | 1/1 | 1/1 | 1/1 |
+| check-outside-transaction | 1/1 | 1/1 | 1/1 |
+| stale-generated | 1/1 | 1/1 | 1/1 |
+| rename-project | 1/1 | 1/1 | 1/1 |
+
+- 差が出た課題: two-tabs。plain は 4 回中 3 回、pstack は 4 回中 1 回で原因を特定できず、コードを変更しないまま終了しました。不合格の回のエージェントは vendor の reactive-state のストリーム上限（1 セッション 16 本）を読み、2 タブで上限に当たらないと判断していました。
+- atemplate は 4 回とも、ルール `app.md` の「1 ページの reactive の root は 1 つ」と lint `one-root-per-page` から原因を特定しました。所要は 1 回あたり $0.22〜0.39、32〜248 秒でした。合格した plain と pstack の回は $0.65〜1.04、331〜455 秒で、ブラウザで再現して原因を特定していました。
+- 採用の条件: atemplate の合格数は pstack のみより多く（two-tabs で 4 対 3）、どの課題でも pstack のみより悪くありません。ただし pstack との差は 1 回分です。plain との差（4 対 1）は明確です。
+- 差が出なかった課題: reader-complete と removed-member-race は 3 者とも全回合格しました。reader-complete は閲覧画面に完了のチェックを足す素直な解が正しく、落とし穴になりませんでした。removed-member-race は症状から transaction の外の権限チェックに直接たどり着けました。
+- 既存の課題は、履歴の漏洩を修正しても 3 者とも合格しました。漏洩だけが天井効果の原因ではありませんでした。
