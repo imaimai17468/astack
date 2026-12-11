@@ -198,3 +198,9 @@ node evals/src/nextjs.ts --tasks <課題> --conditions rules --trials 1   # 動�
 - 採用の条件: atemplate の合格数は pstack のみより多く（two-tabs で 4 対 3）、どの課題でも pstack のみより悪くありません。ただし pstack との差は 1 回分です。plain との差（4 対 1）は明確です。
 - 差が出なかった課題: reader-complete と removed-member-race は 3 者とも全回合格しました。reader-complete は閲覧画面に完了のチェックを足す素直な解が正しく、落とし穴になりませんでした。removed-member-race は症状から transaction の外の権限チェックに直接たどり着けました。
 - 既存の課題は、履歴の漏洩を修正しても 3 者とも合格しました。漏洩だけが天井効果の原因ではありませんでした。
+
+## two-tabs の追加試行（実行前に記録、2026-12-11）
+
+- 背景: two-tabs で pstack のみ 3/4、atemplate 4/4 と差が 1 回分だったため、基準に従い試行回数を増やす
+- 実行: `node evals/src/run.ts --tasks two-tabs --arms pstack,atemplate --trials 6`
+- 判定: 追加の 6 回と既存の 4 回を合わせた 10 回で、atemplate の合格数が pstack のみより 2 以上多ければ効果ありとする。差が 1 以下なら差なしとする
