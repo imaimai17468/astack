@@ -3,6 +3,7 @@
  *
  *   node evals/src/prose.ts [--trials 3] [--concurrency 3] [--model sonnet] [--out <dir>]
  *   node evals/src/prose.ts --regrade <dir>
+ *   node evals/src/prose.ts --compare [--base <ref>] [--trials 2]   # main と現在のブランチを比べ、結果を tools/guidance-gate.ts のキャッシュに保存する
  *
  * - 作業場所は atemplate のリポジトリの HEAD のコピー。evals/ は除く（比較中であることを見せない）。
  * - 条件ごとに AGENTS.md の記述ルールだけを変える。課題は文書とスキルを書く作業。
@@ -14,6 +15,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+
+import { CACHE, GUIDANCE_PATHS, guidanceHash, markBlock, record } from '../../tools/guidance-gate.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 
@@ -63,7 +66,7 @@ export type Scores = Record<Criterion, number>;
 
 export interface Judged {
   readonly task: string;
-  readonly condition: Condition;
+  readonly condition: string;
   readonly trial: number;
   readonly scores: Scores | null;
   readonly reason: string;
@@ -84,7 +87,7 @@ export interface Summary {
   readonly runs: number;
 }
 
-export function summarize(judged: readonly Judged[], condition: Condition): Summary {
+export function summarize(judged: readonly Judged[], condition: string): Summary {
   const scored = judged.filter((each) => each.condition === condition && each.scores !== null).map((each) => each.scores as Scores);
   const byCriterion = Object.fromEntries(CRITERIA.map((key) => [key, median(scored.map((each) => each[key]))])) as Scores;
   return { overall: median(scored.map(mean)), byCriterion, runs: scored.length };
@@ -101,13 +104,24 @@ export function decide(judged: readonly Judged[]): { addedRules: boolean; existi
   return { addedRules: keeps(summaries.A, summaries.B), existingRules: keeps(summaries.B, summaries.C), summaries };
 }
 
-export function report(judged: readonly Judged[]): string {
-  const { addedRules, existingRules, summaries } = decide(judged);
+export function table(judged: readonly Judged[], conditions: readonly string[]): string {
   const lines = [`| 条件 | 総合 | ${CRITERIA.join(' | ')} | 回数 |`, `| -- | -- | ${CRITERIA.map(() => '--').join(' | ')} | -- |`];
-  for (const condition of ['A', 'B', 'C'] as const) {
-    const each = summaries[condition];
+  for (const condition of conditions) {
+    const each = summarize(judged, condition);
     lines.push(`| ${condition} | ${each.overall.toFixed(2)} | ${CRITERIA.map((key) => each.byCriterion[key].toFixed(1)).join(' | ')} | ${each.runs} |`);
   }
+  return lines.join('\n');
+}
+
+/** 実行前に決めた基準。head の総合の中央値が base より 0.5 点以上低くなく、どの観点の中央値も 1 点以上下がらない場合に合格。 */
+export function notWorse(head: Summary, base: Summary): boolean {
+  if (head.runs === 0 || base.runs === 0) return false;
+  return base.overall - head.overall < 0.5 && CRITERIA.every((key) => base.byCriterion[key] - head.byCriterion[key] < 1);
+}
+
+export function report(judged: readonly Judged[]): string {
+  const { addedRules, existingRules } = decide(judged);
+  const lines = [table(judged, ['A', 'B', 'C'])];
   lines.push('', `- 追加した 2 行（A と B）: ${addedRules ? '残す' : '削除する'}`, `- 既存の記述ルール（B と C）: ${existingRules ? '残す' : '削除する'}`);
   return lines.join('\n');
 }
@@ -120,13 +134,21 @@ function git(cwd: string, ...args: string[]): string {
   return sh('git', ['-c', 'user.name=dev', '-c', 'user.email=dev@localhost', ...args], cwd).trim();
 }
 
-/** HEAD のコピーを作る。evals/ は除く。 */
-function snapshot(condition: Condition): string {
+/** HEAD のコピーを作る。evals/ は除く。variant が文字列なら、エージェント向けの文だけをその ref のものに置き換える。 */
+function snapshot(variant: Condition | { readonly ref: string }): string {
   const dir = mkdtempSync(path.join(tmpdir(), 'dev-'));
   execFileSync('sh', ['-c', `git -C "${ROOT}" archive HEAD | tar -x -C "${dir}"`]);
   rmSync(path.join(dir, 'evals'), { recursive: true, force: true });
-  const agents = path.join(dir, 'AGENTS.md');
-  writeFileSync(agents, agentsFor(condition, readFileSync(agents, 'utf8')));
+  if (typeof variant === 'string') {
+    const agents = path.join(dir, 'AGENTS.md');
+    writeFileSync(agents, agentsFor(variant, readFileSync(agents, 'utf8')));
+  } else {
+    for (const target of GUIDANCE_PATHS) {
+      rmSync(path.join(dir, target), { recursive: true, force: true });
+      const exists = git(ROOT, 'ls-tree', variant.ref, '--', target) !== '';
+      if (exists) execFileSync('sh', ['-c', `git -C "${ROOT}" archive "${variant.ref}" -- "${target}" | tar -x -C "${dir}"`]);
+    }
+  }
   git(dir, 'init', '-q');
   git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '-m', 'init');
@@ -161,15 +183,15 @@ async function pool<T, R>(items: readonly T[], size: number, work: (item: T) => 
 
 interface Run {
   readonly task: string;
-  readonly condition: Condition;
+  readonly condition: string;
   readonly trial: number;
   readonly exit: number | null;
   readonly cost?: number;
   readonly diff: string;
 }
 
-async function runOne(task: ProseTask, condition: Condition, trial: number, model: string, out: string): Promise<Run> {
-  const dir = snapshot(condition);
+async function runOne(task: ProseTask, condition: string, trial: number, model: string, out: string, variant: Condition | { readonly ref: string }): Promise<Run> {
+  const dir = snapshot(variant);
   console.error(`[prose] ${task.id} ${condition} #${trial} 開始`);
   const result = await spawnAsync('claude', ['-p', task.prompt, '--setting-sources', 'project', '--permission-mode', 'bypassPermissions', '--model', model, '--output-format', 'json'], dir);
   writeFileSync(path.join(out, `${task.id}-${condition}-${trial}.json`), result.stdout);
@@ -241,17 +263,40 @@ async function judgeAll(runs: readonly Run[], out: string, concurrency: number):
   return judged;
 }
 
+/** main（base）と現在のブランチ（head）を比べ、結果をキャッシュに保存する。比べるのはエージェント向けの文だけ。 */
+async function compare(baseRef: string, trials: number, concurrency: number, model: string, outOption: string | undefined): Promise<number> {
+  const base = git(ROOT, 'merge-base', baseRef, 'HEAD');
+  const hash = guidanceHash(ROOT, 'HEAD');
+  const out = path.resolve(outOption ?? path.join(ROOT, 'evals', 'results', `compare-${hash}`));
+  mkdirSync(out, { recursive: true });
+  console.error(`[prose] base ${base.slice(0, 12)} と HEAD（文の内容 ${hash}）を比べる。${PROSE_TASKS.length} 課題 × 2 条件 × ${trials} 回`);
+  const variants = { base: { ref: base }, head: { ref: 'HEAD' } } as const;
+  const jobs = PROSE_TASKS.flatMap((task) => (['base', 'head'] as const).flatMap((condition) => Array.from({ length: trials }, (_, index) => ({ task, condition, trial: index + 1 }))));
+  const runs = await pool(jobs, concurrency, ({ task, condition, trial }) => runOne(task, condition, trial, model, out, variants[condition]));
+  writeFileSync(path.join(out, 'runs.json'), `${JSON.stringify(runs, null, 2)}\n`);
+  const judged = await judgeAll(runs, out, concurrency);
+  writeFileSync(path.join(out, 'judged.json'), `${JSON.stringify(judged, null, 2)}\n`);
+  const ok = notWorse(summarize(judged, 'head'), summarize(judged, 'base'));
+  const summary = table(judged, ['base', 'head']);
+  record(CACHE, hash, { verdict: ok ? 'ok' : 'regressed', summary });
+  console.log(ok ? `${markBlock(hash)}\n${summary}` : `${summary}\n\nmain より悪化しています。`);
+  return ok ? 0 : 1;
+}
+
 async function main(): Promise<number> {
   const { values } = parseArgs({
     options: {
-      trials: { type: 'string', default: '3' },
+      trials: { type: 'string' },
       concurrency: { type: 'string', default: '3' },
       model: { type: 'string', default: 'sonnet' },
       out: { type: 'string' },
       regrade: { type: 'string' },
+      compare: { type: 'boolean' },
+      base: { type: 'string', default: 'origin/main' },
     },
   });
   const concurrency = Number(values.concurrency);
+  if (values.compare === true) return compare(values.base ?? 'origin/main', Number(values.trials ?? '2'), concurrency, values.model ?? 'sonnet', values.out);
   if (values.regrade !== undefined) {
     const out = path.resolve(values.regrade);
     const runs = JSON.parse(readFileSync(path.join(out, 'runs.json'), 'utf8')) as Run[];
@@ -264,8 +309,8 @@ async function main(): Promise<number> {
   }
   const out = path.resolve(values.out ?? path.join(ROOT, 'evals', 'results', `prose-${new Date().toISOString().replaceAll(':', '-')}`));
   mkdirSync(out, { recursive: true });
-  const jobs = PROSE_TASKS.flatMap((task) => (['A', 'B', 'C'] as const).flatMap((condition) => Array.from({ length: Number(values.trials) }, (_, index) => ({ task, condition, trial: index + 1 }))));
-  const runs = await pool(jobs, concurrency, ({ task, condition, trial }) => runOne(task, condition, trial, values.model ?? 'sonnet', out));
+  const jobs = PROSE_TASKS.flatMap((task) => (['A', 'B', 'C'] as const).flatMap((condition) => Array.from({ length: Number(values.trials ?? '3') }, (_, index) => ({ task, condition, trial: index + 1 }))));
+  const runs = await pool(jobs, concurrency, ({ task, condition, trial }) => runOne(task, condition, trial, values.model ?? 'sonnet', out, condition));
   writeFileSync(path.join(out, 'runs.json'), `${JSON.stringify(runs, null, 2)}\n`);
   const judged = await judgeAll(runs, out, concurrency);
   writeFileSync(path.join(out, 'judged.json'), `${JSON.stringify(judged, null, 2)}\n`);

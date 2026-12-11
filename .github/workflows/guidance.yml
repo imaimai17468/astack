@@ -1,0 +1,31 @@
+name: guidance
+
+# エージェント向けの文（skills/、template/atemplate/rules/、AGENTS.md、CLAUDE.md）を変更する PR では、
+# PR の説明に測定結果のブロックがあり、内容のハッシュが先頭のコミットと一致することを確認する。
+# エージェントは実行しない。測定は手元で node evals/src/prose.ts --compare を実行する。
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  measured:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.15.0
+      - name: PR の説明の測定結果を照合する
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          printf '%s' "$BODY" > "$RUNNER_TEMP/body.md"
+          node tools/guidance-gate.ts pr --base "$(git merge-base "$BASE" "$HEAD")" --head "$HEAD" --body-file "$RUNNER_TEMP/body.md"

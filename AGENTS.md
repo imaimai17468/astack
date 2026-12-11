@@ -18,7 +18,7 @@ atemplate は Arkor の reactive-state と Upwind で開発するアプリケー
 - `packages/create-atemplate`: アプリケーションを生成する CLI。依存パッケージの無い JavaScript
 - `template/`: アプリケーションのテンプレート。管理ファイルは `template/atemplate/managed.json` に記載
 - `formal/`: TLA+ のモデルと形式検証
-- `tools/`: このリポジトリの検査
+- `tools/`: このリポジトリの検査。`guidance-gate.ts` は、エージェント向けの文（`skills/`、`template/atemplate/rules/`、AGENTS.md、CLAUDE.md）の変更に測定結果を求める。pre-push フックと CI から実行
 - `evals/`: 効果測定。プラグインには含めない
 
 ## 確認方法
