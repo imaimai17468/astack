@@ -2,20 +2,41 @@
 
 Arkor の [reactive-state](https://github.com/arkorlab/reactive-state) と [Upwind](https://github.com/arkorlab/upwind) で開発するアプリケーションのためのスタックです。
 エージェントによる変更を、アプリケーションを実行した結果で検証させます。テストの合格だけでは完了としません。
-検証の手段は次の 3 つです。
-
-- 起動したアプリケーションを 2 ユーザー × 2 タブで操作する検証（更新の伝播と権限）
-- 権限判定に対するプロパティテストとミューテーションテスト
-- 同時書き込みの順序に起因するバグを TLA+ で検出するモデル検査
 
 エージェントの作業手順は [pstack](https://github.com/backnotprop/pstack) のスキルに委ねます。Arkor 公式のプロジェクトではありません。設計は [docs/design.md](docs/design.md) にあります。
+
+## 検証（atemplate verify）
+
+`two-users` と `matrix` は、アプリケーションを起動してブラウザで操作した結果で判定します。
+
+| 検証 | 内容 |
+| -- | -- |
+| `two-users` | 2 ユーザー × 2 タブで、許可されたユーザーにだけ更新が再読み込みなしで届くか |
+| `matrix` | 権限マトリクスの全組み合わせを、画面操作とリクエストの再送で確認 |
+| `refusals` | コンパイラの拒否、古い生成物、拒否を避ける回避策の有無 |
+| `bundle` | ブラウザに配る JS に、サーバーのモジュールと秘密が含まれていないか |
+| `formal` | 権限判定から生成したモデルを TLA+ で全状態検査 |
+
+ほかに `limits`（入力の上限）、`ppr`（静的シェル）、`arkor`（配布物）があります。
+
+## 特徴
+
+- lint ルール: フレームワークの落とし穴を記述時に検出（`one-root-per-page`、`operation-transaction`、`setter-write-check` など 6 つ）
+- 権限判定のテスト: プロパティテスト、ミューテーションテスト、oracles（`pnpm check`）
+- `atemplate ready` と pre-push フック: 全検証に合格した内容をコミットの tree で記録。記録の無い内容の push を拒否
+- `atemplate doctor`: 固定したバージョンの確認と、そのバージョンのドキュメントの raw URL の出力
+- ファイルごとのルール: `atemplate/rules/` の原本を Claude Code・Cursor・Codex の配置先に出力。変更したファイルに関係するルールのみを適用
+- 症状ごとのプレイブック: 更新が届かない、コンパイラの拒否、権限の変更など 9 種類
+- `atemplate upgrade`: `atemplate/managed.json` に記載の管理ファイルのみを 3-way マージで更新
+
+効果の測定の結果は [evals/README.md](evals/README.md) にあります。haiku での 8 課題の測定では、合格数は pstack のみと同じで、合格 1 回あたりの費用は約 4 分の 1 でした。
 
 ## 構成
 
 | ディレクトリ | 内容 |
 | -- | -- |
 | `packages/create-atemplate` | アプリケーションを生成する CLI |
-| `packages/cli` | `atemplate doctor` `verify` `upgrade` `rules` `quick` |
+| `packages/cli` | `atemplate doctor` `verify` `ready` `upgrade` `rules` `quick` |
 | `packages/verify` | 検証器（2 ユーザー × 2 タブ、権限マトリクス、バンドル、上限、コンパイラの拒否、PPR の静的シェル、`.arkor/`） |
 | `packages/oxlint-plugin` | atemplate 独自の lint ルール |
 | `template/` | アプリケーションのテンプレート（FVSA、管理ファイルを含む） |
