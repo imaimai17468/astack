@@ -1,0 +1,40 @@
+# 依存の定期的な更新。脆弱性の修正はリポジトリの設定（セキュリティの更新）で別に作られる。
+# cooldown: 公開から 7 日が経つまで新しいバージョンを提案しない。公開直後の悪意のあるバージョンを避けるため。
+# template/package.json は stack.json とそろえて人が更新するため、対象にしない。
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /template
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      development:
+        dependency-type: development
+      production:
+        dependency-type: production
+
+  - package-ecosystem: npm
+    directory: /formal
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      formal:
+        patterns: ['*']
