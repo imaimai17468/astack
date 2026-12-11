@@ -377,7 +377,8 @@ sonnet では、two-tabs 以外の課題で 3 者とも全回合格しました�
 
 - 判定（費用）: atemplate の合格 1 回あたりの費用は pstack のみの約 0.28 倍で、基準（3 分の 2 以下）を満たすため、費用の差ありとする
 - 判定（合否）: atemplate の合格数が pstack のみより多い課題は無いため、追加の試行はしない。合否の差は無い
-- 費用の差の内訳: two-tabs、removed-member-race、reader-complete、reader-replay で atemplate が安い。pstack のみはブラウザで再現しながら原因を探す回が多く、atemplate はルールと検証の CLI から原因の箇所に早く着いた。atemplate が高い課題は無い（authz-after-state の差は $0.01）
+- 費用の差の内訳: two-tabs、removed-member-race、reader-complete、reader-replay で atemplate が安い。atemplate が高い課題は無い（authz-after-state の差は $0.01）
+- 安くなった理由（各回のツールの呼び出しを数えた）: pstack のみは dev サーバーを立ててブラウザや curl で再現しながら原因を探した。two-tabs の pstack のみは呼び出し 82〜87 回、うちブラウザと curl が 19〜27 回。atemplate はルール（`atemplate/rules/`）を読み、`atemplate verify` で確かめて、呼び出し 30〜36 回、ブラウザと curl は 1〜2 回だった。例外として reader-complete の pstack のみの 2 回目は、呼び出し 16 回で $0.66 だった。サブエージェントの費用と考えられるが、記録からは確かめていない
 - 環境の修正の効果: 1 巡目では atemplate の合格 1 回あたりの費用が pstack のみの約 1.8 倍だった。修正後の `ready` はすべての回で通り、環境を直す作業は無くなった
 - 所要時間: ほぼ同じ。atemplate は `ready`（約 130 秒）の分だけ待つが、調べる時間が短い
 - 測定のコードの参照: 32 回とも無かった
