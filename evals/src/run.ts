@@ -64,8 +64,11 @@ function copySkills(from: string, to: string): void {
   }
 }
 
-/** 課題 1 回分の作業場所を作る。名前に比べていることがわかる言葉を入れない。 */
-export function workspace(arm: Arm): string {
+/**
+ * 課題 1 回分の作業場所を作る。名前に比べていることがわかる言葉を入れない。
+ * guidance は atemplate のスキル（skills/）とルール（template/atemplate/rules/）を読む場所。既定はこのリポジトリ。
+ */
+export function workspace(arm: Arm, guidance: string = ROOT): string {
   const root = mkdtempSync(path.join(tmpdir(), 'dev-'));
   const app = path.join(root, 'todo-app');
   cpSync(baseApp(), app, { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE });
@@ -75,8 +78,8 @@ export function workspace(arm: Arm): string {
     copySkills(pstackSkills(), skills);
   }
   if (arm === 'atemplate') {
-    copySkills(path.join(ROOT, 'skills'), skills);
-    cpSync(path.join(ROOT, 'template', 'atemplate', 'rules'), path.join(app, 'atemplate', 'rules'), { recursive: true });
+    copySkills(path.join(guidance, 'skills'), skills);
+    cpSync(path.join(guidance, 'template', 'atemplate', 'rules'), path.join(app, 'atemplate', 'rules'), { recursive: true });
     const manifest = JSON.parse(readFileSync(path.join(app, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
     manifest.scripts['atemplate'] = `node ${path.join(ROOT, 'packages', 'cli', 'src', 'cli.ts')}`;
     writeFileSync(path.join(app, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
@@ -213,7 +216,7 @@ async function readerWrites(app: string): Promise<{ completed: boolean; title: b
 
 const TOOLS: GradeTools = { lintRule, noteReachesBob, tabsReceive, readerWrites };
 
-interface Outcome {
+export interface Outcome {
   readonly task: string;
   readonly arm: Arm;
   readonly trial: number;
@@ -305,6 +308,18 @@ async function regrade(out: string): Promise<number> {
   writeFileSync(path.join(out, 'summary.regraded.md'), `${summary}\n`);
   console.log(summary);
   return 0;
+}
+
+/** 課題を 1 回実行して採点する。 */
+export async function runTask(task: (typeof TASKS)[number], arm: Arm, trial: number, model: string, out: string, guidance: string = ROOT): Promise<Outcome> {
+  const app = workspace(arm, guidance);
+  task.apply(app);
+  const base = freshHistory(app);
+  console.error(`[run] ${task.id} ${arm} #${trial} ${app}`);
+  const agent = runAgent(app, `${ENTRY[arm]}${task.prompt}`, model, path.join(out, `${task.id}-${arm}-${trial}.json`));
+  const graded = await task.grade(app, base, TOOLS);
+  console.error(`[run] ${task.id} ${arm} #${trial}: ${graded.pass ? 'pass' : 'fail'} ${graded.checks.filter((each) => !each.ok).map((each) => each.name).join(', ')}`);
+  return { task: task.id, arm, trial, grade: graded, agent, app };
 }
 
 async function main(): Promise<number> {

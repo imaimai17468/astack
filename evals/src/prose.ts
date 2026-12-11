@@ -3,7 +3,8 @@
  *
  *   node evals/src/prose.ts [--trials 3] [--concurrency 3] [--model sonnet] [--out <dir>]
  *   node evals/src/prose.ts --regrade <dir>
- *   node evals/src/prose.ts --compare [--base <ref>] [--trials 2]   # main と現在のブランチを比べ、結果を tools/guidance-gate.ts のキャッシュに保存する
+ *   node evals/src/prose.ts --compare [--base <ref>] [--trials 2]   # main と現在のブランチを比べ、結果を tools/guidance-gate.ts のキャッシュに保存する。
+ *     文書とスキルを書く課題に加え、アプリの課題（APP_TASKS）をスキルとルールだけ差し替えて実行する
  *
  * - 作業場所は atemplate のリポジトリの HEAD のコピー。evals/ は除く（比較中であることを見せない）。
  * - 条件ごとに AGENTS.md の記述ルールだけを変える。課題は文書とスキルを書く作業。
@@ -17,6 +18,8 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { CACHE, GUIDANCE_PATHS, guidanceHash, markBlock, record } from '../../tools/guidance-gate.ts';
+import { runTask } from './run.ts';
+import { TASKS } from './tasks.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 
@@ -117,6 +120,14 @@ export function table(judged: readonly Judged[], conditions: readonly string[]):
 export function notWorse(head: Summary, base: Summary): boolean {
   if (head.runs === 0 || base.runs === 0) return false;
   return base.overall - head.overall < 0.5 && CRITERIA.every((key) => base.byCriterion[key] - head.byCriterion[key] < 1);
+}
+
+/** アプリの課題で差が出る課題。スキルとルールの変更の影響を測る。 */
+export const APP_TASKS = ['two-tabs'] as const;
+
+/** 実行前に決めた基準。アプリの課題で head の合格数が base より 2 以上少なければ不合格。 */
+export function appNotWorse(headPasses: number, basePasses: number): boolean {
+  return basePasses - headPasses < 2;
 }
 
 export function report(judged: readonly Judged[]): string {
@@ -276,11 +287,36 @@ async function compare(baseRef: string, trials: number, concurrency: number, mod
   writeFileSync(path.join(out, 'runs.json'), `${JSON.stringify(runs, null, 2)}\n`);
   const judged = await judgeAll(runs, out, concurrency);
   writeFileSync(path.join(out, 'judged.json'), `${JSON.stringify(judged, null, 2)}\n`);
-  const ok = notWorse(summarize(judged, 'head'), summarize(judged, 'base'));
-  const summary = table(judged, ['base', 'head']);
+  const writingOk = notWorse(summarize(judged, 'head'), summarize(judged, 'base'));
+  const app = await compareApp(base, trials, model, out);
+  const ok = writingOk && app.ok;
+  const summary = `${table(judged, ['base', 'head'])}\n\n${app.table}`;
   record(CACHE, hash, { verdict: ok ? 'ok' : 'regressed', summary });
   console.log(ok ? `${markBlock(hash)}\n${summary}` : `${summary}\n\nmain より悪化しています。`);
   return ok ? 0 : 1;
+}
+
+/** base と head のスキルとルールで、アプリの課題を atemplate の条件で実行する。順に実行する（起動するポートが重なるため）。 */
+async function compareApp(base: string, trials: number, model: string, out: string): Promise<{ ok: boolean; table: string }> {
+  const lines = ['| アプリの課題 | base | head |', '| -- | -- | -- |'];
+  let ok = true;
+  for (const id of APP_TASKS) {
+    const task = TASKS.find((each) => each.id === id);
+    if (task === undefined) throw new Error(`課題 ${id} が無い`);
+    const counts: Record<'base' | 'head', number> = { base: 0, head: 0 };
+    for (const [condition, ref] of [['base', base], ['head', 'HEAD']] as const) {
+      const guidance = mkdtempSync(path.join(tmpdir(), 'guidance-'));
+      execFileSync('sh', ['-c', `git -C "${ROOT}" archive "${ref}" -- skills template/atemplate/rules | tar -x -C "${guidance}"`]);
+      for (let trial = 1; trial <= trials; trial += 1) {
+        const outcome = await runTask(task, 'atemplate', trial, model, out, guidance);
+        if (outcome.grade.pass) counts[condition] += 1;
+      }
+      rmSync(guidance, { recursive: true, force: true });
+    }
+    ok &&= appNotWorse(counts.head, counts.base);
+    lines.push(`| ${id} | ${counts.base}/${trials} | ${counts.head}/${trials} |`);
+  }
+  return { ok, table: lines.join('\n') };
 }
 
 async function main(): Promise<number> {

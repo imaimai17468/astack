@@ -204,3 +204,12 @@ node evals/src/nextjs.ts --tasks <課題> --conditions rules --trials 1   # 動�
 - 背景: two-tabs で pstack のみ 3/4、atemplate 4/4 と差が 1 回分だったため、基準に従い試行回数を増やす
 - 実行: `node evals/src/run.ts --tasks two-tabs --arms pstack,atemplate --trials 6`
 - 判定: 追加の 6 回と既存の 4 回を合わせた 10 回で、atemplate の合格数が pstack のみより 2 以上多ければ効果ありとする。差が 1 以下なら差なしとする
+
+## push の前の測定（`--compare`）の課題
+
+`node evals/src/prose.ts --compare` は、main と現在のブランチのエージェント向けの文を差し替えて、次の 2 種類の課題を実行します。両方が合格した場合だけ、`tools/guidance-gate.ts` のキャッシュに合格を記録します。
+
+- 文書とスキルを書く課題（`readme-upgrade`、`skill-cache`）: head の総合の中央値が base より 0.5 点以上低くなく、どの観点の中央値も 1 点以上下がらないこと
+- アプリの課題（`two-tabs`、atemplate の条件）: スキル（`skills/`）とルール（`template/atemplate/rules/`）だけを差し替える。head の合格数が base より 2 以上少なくないこと
+
+アプリの課題は、3 者の間で差が出た two-tabs だけです。費用の目安は 1 回 $0.2〜0.4 で、既定の 2 回 × 2 条件で $1.5 程度です。
