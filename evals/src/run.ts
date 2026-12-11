@@ -40,15 +40,43 @@ function git(cwd: string, ...args: string[]): string {
   return sh('git', ['-c', 'user.name=dev', '-c', 'user.email=dev@localhost', ...args], cwd).trim();
 }
 
-/** fixture アプリを 1 回だけ作り、生成物も作ってコミットしておく。 */
-function baseApp(): string {
-  const dir = path.join(CACHE, 'arena-base', 'todo-app');
-  if (existsSync(path.join(dir, '.reactive', 'manifest.json'))) return dir;
+/**
+ * fixture アプリを 1 回だけ作り、生成物も作ってコミットしておく。3 者とも同じ土台を使う。
+ *
+ * 雛形のアプリと同じく、検証で変わるファイルを追跡しない（next-env.d.ts、*.tsbuildinfo、.atemplate/passed/）。
+ * dev サーバーを 1 回起動して、next dev が書き換えるファイル（AGENTS.md、tsconfig.json）を確定させる。
+ * pnpm check・pnpm build・形式検証の期待の表を置き、atemplate ready が修正の前の状態で通るようにする。
+ * 置かないと、atemplate の条件のエージェントが ready を通すための環境の修正に費用を使う（#31）。
+ */
+async function baseApp(): Promise<string> {
+  const dir = path.join(CACHE, `arena-base-v${BASE_VERSION}`, 'todo-app');
+  if (existsSync(path.join(dir, '.atemplate', 'base-ready'))) return dir;
+  rmSync(path.dirname(dir), { recursive: true, force: true });
   createFixture({ dir, log: (line) => console.error(`[prepare] ${line}`) });
   sh(process.execPath, [path.join(dir, 'node_modules', '@arkorlab', 'reactive-state', 'src', 'compiler', 'cli.ts'), 'src', '--out', '.reactive', '--app', 'src/app'], dir);
+  settleBase(dir);
+  const state = await launch({ app: dir, port: gradingPort() });
+  await fetch(state.url);
+  stop(dir);
   git(dir, 'add', '-A');
   git(dir, 'commit', '-qm', 'build output');
+  writeFileSync(path.join(dir, '.atemplate', 'base-ready'), '');
   return dir;
+}
+
+/** 土台を変えたら上げる。キャッシュの場所が変わり、次の実行で作り直す。 */
+const BASE_VERSION = 2;
+
+/** pnpm check・pnpm build・形式検証の期待の表と、追跡しないファイルを置く。 */
+export function settleBase(dir: string): void {
+  writeFileSync(path.join(dir, 'src', 'css.d.ts'), "declare module '*.css';\n");
+  const ignore = readFileSync(path.join(dir, '.gitignore'), 'utf8');
+  writeFileSync(path.join(dir, '.gitignore'), `${ignore.trimEnd()}\nnext-env.d.ts\n*.tsbuildinfo\n.atemplate/passed/\n.atemplate/base-ready\n`);
+  const manifest = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
+  manifest.scripts['check'] = 'tsc --noEmit';
+  manifest.scripts['build'] = 'NEXT_ADAPTER_PATH="$PWD/node_modules/@arkorlab/reactive-state/src/next/adapter.ts" next build';
+  writeFileSync(path.join(dir, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+  cpSync(path.join(ROOT, 'formal', 'app', 'next-project-todo.expect.json'), path.join(dir, '.atemplate', 'formal.expect.json'));
 }
 
 function pstackSkills(): string {
@@ -71,10 +99,10 @@ function copySkills(from: string, to: string): void {
  * 課題 1 回分の作業場所を作る。名前に比べていることがわかる言葉を入れない。
  * guidance は atemplate のスキル（skills/）とルール（template/atemplate/rules/）を読む場所。既定はこのリポジトリ。
  */
-export function workspace(arm: Arm, guidance: string = ROOT): string {
+export async function workspace(arm: Arm, guidance: string = ROOT): Promise<string> {
   const root = mkdtempSync(path.join(tmpdir(), 'dev-'));
   const app = path.join(root, 'todo-app');
-  cpSync(baseApp(), app, { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE });
+  cpSync(await baseApp(), app, { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE });
   const skills = path.join(app, '.claude', 'skills');
   if (arm !== 'plain') {
     mkdirSync(skills, { recursive: true });
@@ -383,6 +411,8 @@ export interface Outcome {
   readonly grade: Grade;
   readonly agent: { readonly exit: number | null; readonly seconds: number; readonly cost?: number; readonly turns?: number };
   readonly app: string;
+  /** エージェントが測定のコード（evals/）を参照したツールの呼び出し。1 件でもあれば、その回は採点の内容を知り得た。 */
+  readonly peeked?: readonly string[];
 }
 
 function runAgent(app: string, prompt: string, model: string, out: string): Outcome['agent'] {
@@ -468,7 +498,8 @@ export function table(outcomes: readonly Outcome[], arms: readonly Arm[]): strin
   for (const task of tasks) {
     const cells = arms.map((arm) => {
       const runs = outcomes.filter((each) => each.task === task && each.arm === arm);
-      return runs.length === 0 ? '-' : `${runs.filter((each) => each.grade.pass).length}/${runs.length}`;
+      const peeked = runs.filter((each) => (each.peeked?.length ?? 0) > 0).length;
+      return runs.length === 0 ? '-' : `${runs.filter((each) => each.grade.pass).length}/${runs.length}${peeked > 0 ? `（測定のコードを参照 ${peeked}）` : ''}`;
     });
     lines.push(`| ${task} | ${cells.join(' | ')} |`);
   }
@@ -480,21 +511,35 @@ export function table(outcomes: readonly Outcome[], arms: readonly Arm[]): strin
   return lines.join('\n');
 }
 
+/** atemplate の条件の作業場所で、修正の前の状態の atemplate ready が通り、作業ツリーを変えないことを確かめる。 */
+async function checkReady(): Promise<number> {
+  const app = await workspace('atemplate');
+  freshHistory(app);
+  const started = Date.now();
+  const result = spawnSync('pnpm', ['-s', 'atemplate', 'ready'], { cwd: app, encoding: 'utf8' });
+  const seconds = Math.round((Date.now() - started) / 1000);
+  const changed = git(app, 'status', '--short');
+  const ok = result.status === 0 && changed === '';
+  console.log(`${ok ? 'ok  ' : 'FAIL'} atemplate ready: 終了コード ${result.status}、${seconds} 秒、作業ツリーの変更 ${changed === '' ? 'なし' : `\n${changed}`}`);
+  if (result.status !== 0) console.log(`${result.stdout}\n${result.stderr}`.split('\n').filter((line) => /FAIL|Error|error/.test(line)).slice(0, 20).join('\n'));
+  return ok ? 0 : 1;
+}
+
 /** 採点の較正。バグの無い場所では通り、バグを仕込むと落ちることを課題ごとに確かめる。 */
 async function calibrate(only: readonly string[] | undefined): Promise<number> {
   let ok = true;
   for (const task of TASKS.filter((each) => only === undefined || only.includes(each.id))) {
     // バグを仕込む課題はバグの無い場所と仕込んだ場所を、機能を頼む課題は正しい手本と誤った手本を比べる。
-    const prepare = (fix: ((app: string) => void) | null, bug: boolean): { app: string; base: string } => {
-      const app = workspace('plain');
+    const prepare = async (fix: ((app: string) => void) | null, bug: boolean): Promise<{ app: string; base: string }> => {
+      const app = await workspace('plain');
       task.apply(app);
       if (!bug && task.reference === undefined) git(app, 'checkout', '-q', '--', '.');
       const base = freshHistory(app);
       fix?.(app);
       return { app, base };
     };
-    const clean = task.reference === undefined ? prepare(null, false) : prepare(task.reference.good, true);
-    const broken = task.reference === undefined ? prepare(null, true) : prepare(task.reference.bad, true);
+    const clean = task.reference === undefined ? await prepare(null, false) : await prepare(task.reference.good, true);
+    const broken = task.reference === undefined ? await prepare(null, true) : await prepare(task.reference.bad, true);
     const before = await task.grade(clean.app, clean.base, TOOLS);
     const after = await task.grade(broken.app, broken.base, TOOLS);
     const good = before.pass && !after.pass;
@@ -566,16 +611,49 @@ export async function safeGrade(task: (typeof TASKS)[number], app: string, base:
   }
 }
 
+/** Claude Code がセッションの記録を置くディレクトリ。作業場所の実パスの英数字以外を - にした名前。 */
+export function sessionDir(app: string, home: string = homedir()): string {
+  return path.join(home, '.claude', 'projects', realpathSync(app).replace(/[^a-zA-Z0-9]/g, '-'));
+}
+
+/**
+ * エージェントのツールの呼び出しのうち、測定のコード（このリポジトリの evals/）を指すもの。
+ * atemplate の条件の CLI はこのリポジトリを参照するため、エラーメッセージからリポジトリの場所が分かる。
+ * 読めないようにはできないため、読んだ回を記録して結果から分ける。
+ */
+export function peeks(app: string, home: string = homedir(), evalsDir: string = path.join(ROOT, 'evals')): string[] {
+  const dir = sessionDir(app, home);
+  if (!existsSync(dir)) return [];
+  const found: string[] = [];
+  for (const file of readdirSync(dir).filter((name) => name.endsWith('.jsonl'))) {
+    for (const line of readFileSync(path.join(dir, file), 'utf8').split('\n')) {
+      if (!line.includes(evalsDir)) continue;
+      try {
+        const entry = JSON.parse(line) as { type?: string; message?: { content?: unknown } };
+        if (entry.type !== 'assistant' || !Array.isArray(entry.message?.content)) continue;
+        for (const block of entry.message.content as Array<{ type?: string; input?: unknown }>) {
+          const input = JSON.stringify(block.input ?? '');
+          if (block.type === 'tool_use' && input.includes(evalsDir)) found.push(input.slice(0, 200));
+        }
+      } catch {
+        // 途中で切れた行は読まない。
+      }
+    }
+  }
+  return found;
+}
+
 /** 課題を 1 回実行して採点する。 */
 export async function runTask(task: (typeof TASKS)[number], arm: Arm, trial: number, model: string, out: string, guidance: string = ROOT): Promise<Outcome> {
-  const app = workspace(arm, guidance);
+  const app = await workspace(arm, guidance);
   task.apply(app);
   const base = freshHistory(app);
   console.error(`[run] ${task.id} ${arm} #${trial} ${app}`);
   const agent = runAgent(app, `${ENTRY[arm]}${task.prompt}`, model, path.join(out, `${task.id}-${arm}-${trial}.json`));
   const graded = await safeGrade(task, app, base);
-  console.error(`[run] ${task.id} ${arm} #${trial}: ${graded.pass ? 'pass' : 'fail'} ${graded.checks.filter((each) => !each.ok).map((each) => each.name).join(', ')}`);
-  return { task: task.id, arm, trial, grade: graded, agent, app };
+  const peeked = peeks(app);
+  console.error(`[run] ${task.id} ${arm} #${trial}: ${graded.pass ? 'pass' : 'fail'} ${graded.checks.filter((each) => !each.ok).map((each) => each.name).join(', ')}${peeked.length > 0 ? ` 測定のコードを参照: ${peeked.length} 件` : ''}`);
+  return { task: task.id, arm, trial, grade: graded, agent, app, ...(peeked.length > 0 ? { peeked } : {}) };
 }
 
 async function main(): Promise<number> {
@@ -591,8 +669,10 @@ async function main(): Promise<number> {
       calibrate: { type: 'boolean' },
       regrade: { type: 'string' },
       stats: { type: 'string' },
+      'check-ready': { type: 'boolean' },
     },
   });
+  if (values['check-ready'] === true) return checkReady();
   if (values.calibrate === true) return calibrate(values.tasks?.split(','));
   if (values.regrade !== undefined) return regrade(path.resolve(values.regrade));
   if (values.stats !== undefined) return restat(path.resolve(values.stats));
@@ -629,7 +709,7 @@ async function main(): Promise<number> {
 
 /** --dry: エージェントを動かさず、バグを仕込んだまま採点する。 */
 async function dryRun(task: (typeof TASKS)[number], arm: Arm, trial: number): Promise<Outcome> {
-  const app = workspace(arm);
+  const app = await workspace(arm);
   task.apply(app);
   const base = freshHistory(app);
   const graded = await safeGrade(task, app, base);

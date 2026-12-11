@@ -304,3 +304,43 @@ sonnet では、two-tabs 以外の課題で 3 者とも全回合格しました�
 - 判定（費用）: 1 巡目の全課題で、atemplate の合格 1 回あたりの費用が pstack のみの 3 分の 2 以下なら、費用の差ありとする。合格数が同じ課題でも差を見るため
 - APP_TASKS（push の前の測定）に加えるのは、haiku の 6 回で差が 3 以上の課題に限る。加える場合は、push の前の測定のモデルも haiku にするかを別途決める
 - 費用の上限: 1 巡目 $30（`--budget 30`）、全体で $40
+
+### 1 巡目の中断（2026-12-11）
+
+84 回のうち 49 回で中断した。
+
+| 課題 | plain | pstack | atemplate |
+| -- | -- | -- | -- |
+| settings-tabs | 1/2 | 2/2 | 2/2 |
+| lost-estimate | 1/2 | 2/2 | 2/2 |
+| reader-replay | 2/2 | 2/2 | 2/2 |
+| revoked-access | 2/2 | 2/2 | 2/2 |
+| two-tabs | 1/2 | 2/2 | 2/2 |
+| reader-complete | 2/2 | 2/2 | 2/2 |
+| removed-member-race | 2/2 | 2/2 | 2/2 |
+| authz-after-state | 2/2 | 2/2 | 2/2 |
+
+| 3 者 | 合格 | 費用の中央値 | 合格 1 回あたりの費用 | 所要時間の中央値（秒） | ターン数の中央値 |
+| -- | -- | -- | -- | -- | -- |
+| plain | 14/17 | $0.03 | $0.09 | 116 | 21 |
+| pstack | 16/16 | $0.04 | $0.12 | 188 | 28 |
+| atemplate | 16/16 | $0.17 | $0.21 | 437 | 37 |
+
+- 中断の理由: atemplate の費用の大半が、課題ではなく測定の環境の不備によるものだった。atemplate の 16 回のうち 15 回が、atemplate-mode の手順どおり `atemplate ready` を実行した。fixture アプリには `pnpm check`・`pnpm build`・形式検証の期待の表が無く、`next dev` が `AGENTS.md` と `tsconfig.json` を書き換えるため、修正の前の状態でも `ready` が通らない。エージェントは `ready` を通すために `package.json` の編集や Java のインストールを繰り返した（revoked-access の atemplate の 2 回目は $0.69、ツールの呼び出し 101 回、うち `ready` 7 回。同じ課題の pstack の 2 回目は $0.01、10 回）
+- 費用の比較はこの環境では成り立たないため、残りの 35 回（sonnet で 3 者とも全回合格した初期の 6 課題）は実行しない
+- 合否: 8 課題で atemplate と pstack のみに差は無い。plain は 3 回不合格
+- 測定のコードの参照: atemplate の条件の CLI はこのリポジトリを参照するため、エラーメッセージからリポジトリの場所が分かる。49 回の記録を調べ、`evals/` を参照したツールの呼び出しは無かった
+
+### 環境の修正
+
+- 3 者の共通の土台（`baseApp`）に、雛形と同じく追跡しないファイル（`next-env.d.ts`、`*.tsbuildinfo`、`.atemplate/passed/`）、`pnpm check`（`tsc --noEmit`）、`pnpm build`（reactive-state のアダプタを付けた `next build`）、形式検証の期待の表（`formal/app/next-project-todo.expect.json`）を置く。dev サーバーを 1 回起動し、`next dev` が書き換えるファイルを確定させてからコミットする
+- `node evals/src/run.ts --check-ready`: atemplate の条件の作業場所で、修正の前の状態の `atemplate ready` が通り、作業ツリーを変えないことを確かめる。修正後は 131 秒で通った
+- 各回の後に、エージェントのセッションの記録から `evals/` を参照したツールの呼び出しを探し、結果（`peeked`）と表に残す
+
+### 2 巡目（実行前に記録）
+
+- 対象: 1 巡目で実行した 8 課題 × pstack のみと atemplate × 2 回（32 回）、`--model haiku`。土台が変わったため、pstack のみも実行し直す。plain は、pstack のみと atemplate の比較に要らないため外す
+- 判定（費用）: atemplate の合格 1 回あたりの費用が pstack のみの 3 分の 2 以下なら費用の差あり、1.5 倍以上なら atemplate の方が高いとする
+- 判定（合否）: 1 巡目と同じ。atemplate の合格数が pstack のみより 1 回以上多い課題だけ、各 4 回を追加する
+- `evals/` を参照した回は表に件数を出し、判定から外して別に報告する
+- 費用の上限: $15（`--budget 15`）

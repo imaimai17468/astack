@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { gradingPort, median, overBudget, safeGrade, stats, stopLeftovers, usage, type Outcome } from '../src/run.ts';
+import { gradingPort, median, peeks, sessionDir, settleBase, overBudget, safeGrade, stats, stopLeftovers, usage, type Outcome } from '../src/run.ts';
 import type { TASKS } from '../src/tasks.ts';
 
 test('採点の途中で例外が出たら止めずに不合格にする', async () => {
@@ -73,4 +73,38 @@ test('費用の合計が上限に達したら新しい回を始めない', () =>
   assert.equal(overBudget(runs, undefined), false);
   assert.equal(overBudget(runs, 5.01), false);
   assert.equal(overBudget(runs, 5), true);
+});
+
+test('エージェントが測定のコードを参照したツールの呼び出しを見つける', () => {
+  const home = mkdtempSync(path.join(tmpdir(), 'home-'));
+  const app = mkdtempSync(path.join(tmpdir(), 'app-'));
+  const evalsDir = '/repo/evals';
+  mkdirSync(sessionDir(app, home), { recursive: true });
+  const call = (input: unknown) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input }] } });
+  const lines = [
+    call({ command: 'cat src/permissions.ts' }),
+    JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', content: 'see /repo/evals/src/tasks.ts' }] } }),
+    call({ file_path: '/repo/evals/src/tasks.ts' }),
+    '{"type":"assistant", /repo/evals 途中で切れた行',
+  ];
+  writeFileSync(path.join(sessionDir(app, home), 's.jsonl'), lines.join('\n'));
+  const found = peeks(app, home, evalsDir);
+  assert.equal(found.length, 1);
+  assert.match(found[0] ?? '', /tasks\.ts/);
+  assert.deepEqual(peeks(mkdtempSync(path.join(tmpdir(), 'app-')), home, evalsDir), []);
+});
+
+test('土台に pnpm check・pnpm build・形式検証の期待の表を置き、検証で変わるファイルを追跡しない', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'base-'));
+  mkdirSync(path.join(dir, 'src'));
+  mkdirSync(path.join(dir, '.atemplate'));
+  writeFileSync(path.join(dir, '.gitignore'), 'node_modules/\n');
+  writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ scripts: { dev: 'reactive dev' } }));
+  settleBase(dir);
+  const manifest = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
+  assert.equal(manifest.scripts['check'], 'tsc --noEmit');
+  assert.match(manifest.scripts['build'] ?? '', /NEXT_ADAPTER_PATH=.*next build/);
+  assert.match(readFileSync(path.join(dir, '.gitignore'), 'utf8'), /^next-env\.d\.ts$/m);
+  assert.match(readFileSync(path.join(dir, '.gitignore'), 'utf8'), /^\.atemplate\/passed\/$/m);
+  assert.ok(readFileSync(path.join(dir, '.atemplate', 'formal.expect.json'), 'utf8').length > 0);
 });
