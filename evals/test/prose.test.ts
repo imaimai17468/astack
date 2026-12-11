@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { ADDED_RULES, agentsFor, decide, median, notWorse, summarize, type Judged, type Scores } from '../src/prose.ts';
+import { ADDED_RULES, agentsFor, appNotWorse, decide, median, notWorse, summarize, type Judged, type Scores } from '../src/prose.ts';
 
 const AGENTS = readFileSync(path.join(import.meta.dirname, '..', '..', 'AGENTS.md'), 'utf8');
 
@@ -58,4 +58,10 @@ test('比較では head が 0.5 点以上下がるか、どれかの観点が 1 
   const oneDrop: Judged[] = runs('A', [4, 4, 4]).map((each) => ({ ...each, scores: { ...all(4), accuracy: 2 } }));
   assert.equal(notWorse(summarize(oneDrop, 'A'), base), false);
   assert.equal(notWorse(summarize([], 'A'), base), false);
+});
+
+test('アプリの課題は head の合格数が 2 以上下がれば不合格', () => {
+  assert.equal(appNotWorse(2, 2), true);
+  assert.equal(appNotWorse(1, 2), true);
+  assert.equal(appNotWorse(0, 2), false);
 });

@@ -10,7 +10,7 @@
  * - --dry はエージェントを動かさず、バグを仕込んだまま採点する。採点がバグで落ちることの確かめに使う。
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { constants, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { constants, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -64,8 +64,11 @@ function copySkills(from: string, to: string): void {
   }
 }
 
-/** 課題 1 回分の作業場所を作る。名前に比べていることがわかる言葉を入れない。 */
-export function workspace(arm: Arm): string {
+/**
+ * 課題 1 回分の作業場所を作る。名前に比べていることがわかる言葉を入れない。
+ * guidance は atemplate のスキル（skills/）とルール（template/atemplate/rules/）を読む場所。既定はこのリポジトリ。
+ */
+export function workspace(arm: Arm, guidance: string = ROOT): string {
   const root = mkdtempSync(path.join(tmpdir(), 'dev-'));
   const app = path.join(root, 'todo-app');
   cpSync(baseApp(), app, { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE });
@@ -75,8 +78,8 @@ export function workspace(arm: Arm): string {
     copySkills(pstackSkills(), skills);
   }
   if (arm === 'atemplate') {
-    copySkills(path.join(ROOT, 'skills'), skills);
-    cpSync(path.join(ROOT, 'template', 'atemplate', 'rules'), path.join(app, 'atemplate', 'rules'), { recursive: true });
+    copySkills(path.join(guidance, 'skills'), skills);
+    cpSync(path.join(guidance, 'template', 'atemplate', 'rules'), path.join(app, 'atemplate', 'rules'), { recursive: true });
     const manifest = JSON.parse(readFileSync(path.join(app, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
     manifest.scripts['atemplate'] = `node ${path.join(ROOT, 'packages', 'cli', 'src', 'cli.ts')}`;
     writeFileSync(path.join(app, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
@@ -213,7 +216,7 @@ async function readerWrites(app: string): Promise<{ completed: boolean; title: b
 
 const TOOLS: GradeTools = { lintRule, noteReachesBob, tabsReceive, readerWrites };
 
-interface Outcome {
+export interface Outcome {
   readonly task: string;
   readonly arm: Arm;
   readonly trial: number;
@@ -307,6 +310,54 @@ async function regrade(out: string): Promise<number> {
   return 0;
 }
 
+/** 採点する。アプリが起動しないなど採点の途中で失敗した場合は、例外で止めずに不合格にする。 */
+/** 作業場所をカレントディレクトリにして動いているプロセスを止める。エージェントが起動した dev サーバーが残ると、採点の起動が拒否される。 */
+export function stopLeftovers(app: string): number[] {
+  const result = spawnSync('lsof', ['-a', '-d', 'cwd', '-F', 'pn'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const real = realpathSync(app);
+  const pids: number[] = [];
+  let pid = 0;
+  for (const line of (result.stdout ?? '').split('\n')) {
+    if (line.startsWith('p')) pid = Number(line.slice(1));
+    else if (line.startsWith('n') && (line.slice(1) === real || line.slice(1).startsWith(`${real}/`)) && pid !== process.pid) pids.push(pid);
+  }
+  for (const each of pids) {
+    try {
+      process.kill(each, 'SIGTERM');
+    } catch {
+      // すでに終了している。
+    }
+  }
+  return pids;
+}
+
+export async function safeGrade(task: (typeof TASKS)[number], app: string, base: string): Promise<Grade> {
+  const stopped = stopLeftovers(app);
+  if (stopped.length > 0) {
+    console.error(`[run] 作業場所に残っていたプロセスを停止した: ${stopped.join(', ')}`);
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+  }
+  try {
+    return await task.grade(app, base, TOOLS);
+  } catch (error) {
+    stop(app);
+    const detail = error instanceof Error ? error.message.split('\n').slice(0, 3).join(' ') : String(error);
+    return { pass: false, checks: [{ name: '採点を完了できる（アプリが起動する）', ok: false, detail }] };
+  }
+}
+
+/** 課題を 1 回実行して採点する。 */
+export async function runTask(task: (typeof TASKS)[number], arm: Arm, trial: number, model: string, out: string, guidance: string = ROOT): Promise<Outcome> {
+  const app = workspace(arm, guidance);
+  task.apply(app);
+  const base = freshHistory(app);
+  console.error(`[run] ${task.id} ${arm} #${trial} ${app}`);
+  const agent = runAgent(app, `${ENTRY[arm]}${task.prompt}`, model, path.join(out, `${task.id}-${arm}-${trial}.json`));
+  const graded = await safeGrade(task, app, base);
+  console.error(`[run] ${task.id} ${arm} #${trial}: ${graded.pass ? 'pass' : 'fail'} ${graded.checks.filter((each) => !each.ok).map((each) => each.name).join(', ')}`);
+  return { task: task.id, arm, trial, grade: graded, agent, app };
+}
+
 async function main(): Promise<number> {
   const { values } = parseArgs({
     options: {
@@ -335,7 +386,7 @@ async function main(): Promise<number> {
         const base = freshHistory(app);
         console.error(`[run] ${task.id} ${arm} #${trial} ${app}`);
         const agent = values.dry === true ? { exit: 0, seconds: 0 } : runAgent(app, `${ENTRY[arm]}${task.prompt}`, values.model ?? 'sonnet', path.join(out, `${task.id}-${arm}-${trial}.json`));
-        const graded = await task.grade(app, base, TOOLS);
+        const graded = await safeGrade(task, app, base);
         outcomes.push({ task: task.id, arm, trial, grade: graded, agent, app });
         console.error(`[run] ${task.id} ${arm} #${trial}: ${graded.pass ? 'pass' : 'fail'} ${graded.checks.filter((each) => !each.ok).map((each) => each.name).join(', ')}`);
         writeFileSync(path.join(out, 'outcomes.json'), `${JSON.stringify(outcomes, null, 2)}\n`);

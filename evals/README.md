@@ -198,3 +198,31 @@ node evals/src/nextjs.ts --tasks <課題> --conditions rules --trials 1   # 動�
 - 採用の条件: atemplate の合格数は pstack のみより多く（two-tabs で 4 対 3）、どの課題でも pstack のみより悪くありません。ただし pstack との差は 1 回分です。plain との差（4 対 1）は明確です。
 - 差が出なかった課題: reader-complete と removed-member-race は 3 者とも全回合格しました。reader-complete は閲覧画面に完了のチェックを足す素直な解が正しく、落とし穴になりませんでした。removed-member-race は症状から transaction の外の権限チェックに直接たどり着けました。
 - 既存の課題は、履歴の漏洩を修正しても 3 者とも合格しました。漏洩だけが天井効果の原因ではありませんでした。
+
+## two-tabs の追加試行（実行前に記録、2026-12-11）
+
+- 背景: two-tabs で pstack のみ 3/4、atemplate 4/4 と差が 1 回分だったため、基準に従い試行回数を増やす
+- 実行: `node evals/src/run.ts --tasks two-tabs --arms pstack,atemplate --trials 6`
+- 判定: 追加の 6 回と既存の 4 回を合わせた 10 回で、atemplate の合格数が pstack のみより 2 以上多ければ効果ありとする。差が 1 以下なら差なしとする
+
+### 結果（sonnet、追加 12 回、エージェントの費用 $7.98）
+
+| | pstack のみ | atemplate |
+| -- | -- | -- |
+| 既存の 4 回 | 3/4 | 4/4 |
+| 追加の 6 回 | 3/6 | 6/6 |
+| 計 | 6/10 | 10/10 |
+| 1 回あたりの費用（追加分） | $0.54〜1.60 | $0.24〜0.37 |
+
+- 判定: 差は 4 で基準の 2 以上のため、two-tabs では atemplate に効果ありとする
+- 不合格の pstack の回は、2 タブに更新が届かないままコードを変えずに終えるか、原因と異なる箇所を変更していた
+- 採点の修正: 追加の 5 回目で、エージェントが起動したまま残した dev サーバーのため、採点のアプリの起動が拒否され、測定が例外で終了した。採点の前に作業場所で動いているプロセスを停止し（`stopLeftovers`）、採点の例外は不合格として扱う（`safeGrade`）ようにした。この回は修正後に再採点し、更新が届かない不合格を確認した
+
+## push の前の測定（`--compare`）の課題
+
+`node evals/src/prose.ts --compare` は、main と現在のブランチのエージェント向けの文を差し替えて、次の 2 種類の課題を実行します。両方が合格した場合だけ、`tools/guidance-gate.ts` のキャッシュに合格を記録します。
+
+- 文書とスキルを書く課題（`readme-upgrade`、`skill-cache`）: head の総合の中央値が base より 0.5 点以上低くなく、どの観点の中央値も 1 点以上下がらないこと
+- アプリの課題（`two-tabs`、atemplate の条件）: スキル（`skills/`）とルール（`template/atemplate/rules/`）だけを差し替える。head の合格数が base より 2 以上少なくないこと
+
+アプリの課題は、3 者の間で差が出た two-tabs だけです。費用の目安は 1 回 $0.2〜0.4 で、既定の 2 回 × 2 条件で $1.5 程度です。
