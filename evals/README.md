@@ -122,3 +122,21 @@ node evals/src/nextjs.ts --tasks <課題> --conditions rules --trials 1   # 動�
 - 回数: 条件ごとに 6 課題 × 2 回。モデルは sonnet
 - 合格: EVAL.ts のすべてのテストに合格
 - 判定: rules の合格数が none より 2 以上多ければ効果あり、2 以上少なければ app.md を見直す対象、その間は差が無い
+
+### 結果（2026-12-11、sonnet、24 回、エージェントの費用 $3.13）
+
+| 課題 | none | rules |
+| -- | -- | -- |
+| agent-021-avoid-fetch-in-effect | 2/2 | 2/2 |
+| agent-029-use-cache-directive | 1/2 | 2/2 |
+| agent-037-updatetag-cache | 2/2 | 2/2 |
+| agent-041-optimize-ppr-shell | 2/2 | 2/2 |
+| agent-052-cache-components-session-isolation | 2/2 | 2/2 |
+| agent-059-bundle-audit-server-leaks | 0/2 | 0/2 |
+| 計 | 9/12 | 10/12 |
+
+- 判定: 差が無い（合格数の差は 1）。app.md が Next.js の一般的な作業を悪化させる結果は出ていない
+- 6 課題のうち 4 課題は両条件とも全回合格し、ここでも天井効果がある
+- agent-029 の none の 1 回は、キャッシュのタグ付けと再検証の条件で不合格
+- agent-059 は両条件とも全回不合格。バンドル解析のスナップショットの取得と、漏洩の節の作成ができていない
+- 差を検出するには、両条件とも合格しない課題（agent-059 など）や、公開結果の合格率が低い課題を増やす必要がある
