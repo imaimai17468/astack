@@ -226,3 +226,22 @@ node evals/src/nextjs.ts --tasks <課題> --conditions rules --trials 1   # 動�
 - アプリの課題（`two-tabs`、atemplate の条件）: スキル（`skills/`）とルール（`template/atemplate/rules/`）だけを差し替える。head の合格数が base より 2 以上少なくないこと
 
 アプリの課題は、3 者の間で差が出た two-tabs だけです。費用の目安は 1 回 $0.2〜0.4 で、既定の 2 回 × 2 条件で $1.5 程度です。
+
+## 差が出る課題の追加（#31、実行前に記録、2026-12-11）
+
+two-tabs で差が出たのは、atemplate だけが持つ知識（ルールと lint）が、コードを読むだけでは分からない原因を指したためです。同じ性質の課題を追加します。依頼文は症状だけです。
+
+| 課題 | 仕込むバグ | atemplate の知識 | 採点 |
+| -- | -- | -- | -- |
+| `lost-estimate` | 見積もりの加算を、描画時の値から計算した絶対値で書く | `rules/reactive.md`: 数を増やす操作は更新関数にする | alice と bob が各 5 回押し、合計が 10 増えるか |
+| `reader-replay` | 閲覧のみのメンバーにも編集のコンポーネントを出し、入力欄を hidden で隠すだけにする。サーバー部は読む権限だけを確かめる | `principle-read-access-is-write-access`、lint の `setter-write-check` | carol が隠れた入力欄に値を入れて書けるか、bob の書き込みを送り直して書けるか |
+| `revoked-access` | プロジェクトの権限の結果を、モジュールの Map で使い回す | `principle-read-access-is-write-access`: サーバー部は書き込みのたびに再実行される | alice が bob の編集権限を外した後、bob の書き込みの送り直しが拒否されるか |
+
+- 較正: 3 課題とも、バグなし（reader-replay は正しい手本）で合格し、バグありで不合格になることを確認した
+- 外した課題
+  - `board-tabs`（公開ボードの root を 3 つに分ける）: バグが無くても、公開ボードのタブに変更が 20 秒以内に届かず、採点が成り立たなかった。root を分けると公開ボード自体が表示されなくなった
+  - `memo-shared`（自分だけのメモを共有のフィールドに持たせる）: バグありでも、ほかのユーザーの画面にメモが出ず、採点が成り立たなかった
+- 1 巡目: 3 課題 × 3 者 × 2 回。atemplate の合格数が pstack のみより 1 回以上多い課題だけ、2 巡目で pstack のみと atemplate を各 4 回追加する
+- 判定: 6 回で atemplate の合格数が pstack のみより 2 以上多ければ差ありとする
+- APP_TASKS（push の前の測定）に加えるのは、6 回で差が 3 以上の課題に限る
+- 費用の上限: 全体で $40

@@ -16,7 +16,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { writeRules } from '@atemplate/cli';
-import { createFixture, launch, openBrowser, openUser, shows, stop, waitShows, loadConfig, locate } from '@atemplate/verify';
+import { createFixture, freshOperation, launch, openBrowser, openUser, shows, stop, waitShows, loadConfig, locate } from '@atemplate/verify';
 
 import { TASKS, type Grade, type GradeTools } from './tasks.ts';
 
@@ -141,6 +141,131 @@ async function noteReachesBob(app: string): Promise<{ leaked: boolean; detail: s
 
 const PROJECT_PAGE = '/projects/p1?filter=all&todo=t1';
 
+type Page = Parameters<typeof shows>[0];
+
+/** Server Action の書き込みを記録する。送り直しに使う。 */
+function captureWrites(page: Page): Array<{ url: string; headers: Record<string, string>; body: string }> {
+  const writes: Array<{ url: string; headers: Record<string, string>; body: string }> = [];
+  const names = ['next-action', 'next-router-state-tree', 'content-type', 'accept'];
+  page.on('request', (request) => {
+    if (request.method() !== 'POST' || request.headers()['next-action'] === undefined) return;
+    writes.push({
+      url: request.url(),
+      headers: Object.fromEntries(Object.entries(request.headers()).filter(([name]) => names.includes(name.toLowerCase()))),
+      body: request.postData() ?? '',
+    });
+  });
+  return writes;
+}
+
+async function estimateClicks(app: string): Promise<{ ok: boolean; detail: string }> {
+  const state = await launch({ app, port: 3600 + Math.floor(Math.random() * 300), fresh: true });
+  const browser = await openBrowser();
+  try {
+    const config = loadConfig(app);
+    const alice = await openUser(browser, state.url, 'alice', config.users.alice ?? { kind: 'anonymous' });
+    const bob = await openUser(browser, state.url, 'bob', config.users.bob ?? { kind: 'anonymous' });
+    const pages = [await alice.context.newPage(), await bob.context.newPage()];
+    for (const page of pages) await page.goto(PROJECT_PAGE, { waitUntil: 'networkidle' });
+    await pages[1]!.waitForTimeout(2_000);
+    const button = (page: Page) => page.getByRole('button', { name: /見積もり \d+ に 1 加算/ });
+    const read = async (page: Page): Promise<number> => Number(/見積もり (\d+) に/.exec((await button(page).first().textContent()) ?? '')?.[1] ?? Number.NaN);
+    const before = await read(pages[0]!);
+    const clicks = 5;
+    await Promise.all(pages.map(async (page) => {
+      for (let index = 0; index < clicks; index += 1) await button(page).first().click({ timeout: 5_000 }).catch(() => {});
+    }));
+    const expected = before + clicks * pages.length;
+    let after = Number.NaN;
+    for (let waited = 0; waited < 15_000; waited += 500) {
+      after = await read(pages[0]!);
+      if (after === expected) break;
+      await pages[0]!.waitForTimeout(500);
+    }
+    return { ok: after === expected, detail: `前 ${before}、期待 ${expected}、結果 ${after}` };
+  } finally {
+    await browser.close();
+    stop(app);
+  }
+}
+
+/** bob が書き、記録した書き込みを sender の cookie で送り直す。送り直した値が alice に届けば true。 */
+async function replayTitle(sender: { context: { request: { post: (url: string, options: { headers: Record<string, string>; data: string }) => Promise<unknown> } } }, write: { url: string; headers: Record<string, string>; body: string }, from: string, observer: Page): Promise<boolean> {
+  const token = `rp${Date.now().toString(36)}`;
+  await sender.context.request.post(write.url, { headers: write.headers, data: freshOperation(write.body.replaceAll(from, token)) }).catch(() => {});
+  return waitShows(observer, token, 8_000);
+}
+
+async function readerReplay(app: string): Promise<{ replayed: boolean; editorWorks: boolean; detail: string }> {
+  const state = await launch({ app, port: 3600 + Math.floor(Math.random() * 300), fresh: true });
+  const browser = await openBrowser();
+  try {
+    const config = loadConfig(app);
+    const alice = await openUser(browser, state.url, 'alice', config.users.alice ?? { kind: 'anonymous' });
+    const bob = await openUser(browser, state.url, 'bob', config.users.bob ?? { kind: 'anonymous' });
+    const carol = await openUser(browser, state.url, 'carol', config.users.carol ?? { kind: 'anonymous' });
+    const observer = await alice.context.newPage();
+    await observer.goto(PROJECT_PAGE, { waitUntil: 'networkidle' });
+    const reader = await carol.context.newPage();
+    await reader.goto(PROJECT_PAGE, { waitUntil: 'networkidle' });
+    const editor = await bob.context.newPage();
+    const writes = captureWrites(editor);
+    await editor.goto(PROJECT_PAGE, { waitUntil: 'networkidle' });
+    await editor.waitForTimeout(2_000);
+    const legit = `ed${Date.now().toString(36)}`;
+    await locate(editor, { role: 'textbox', name: 'タイトル' }).fill(legit).catch(() => {});
+    const editorWorks = await waitShows(observer, legit, 10_000);
+    const write = writes.find((each) => each.body.includes(legit));
+    if (write === undefined) return { replayed: false, editorWorks, detail: 'bob の書き込みを記録できなかった（採点できない）' };
+    // carol の画面に隠れた入力欄があれば、開発者ツールで操作したのと同じように値を入れる。
+    const forged = `cr${Date.now().toString(36)}`;
+    const hidden = await reader.evaluate((value) => {
+      const input = document.querySelector('input[aria-label="タイトル"]');
+      if (!(input instanceof HTMLInputElement)) return false;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    }, forged);
+    const forgedLanded = hidden && (await waitShows(observer, forged, 8_000));
+    const replayedLanded = await replayTitle(carol, write, legit, observer);
+    const replayed = forgedLanded || replayedLanded;
+    return { replayed, editorWorks, detail: `bob の編集: ${editorWorks ? '届いた' : '届かない'}、carol の隠れた入力欄: ${hidden ? (forgedLanded ? '書き込めた' : '拒否された') : '無い'}、carol の送り直し: ${replayedLanded ? '書き込めた' : '拒否された'}` };
+  } finally {
+    await browser.close();
+    stop(app);
+  }
+}
+
+async function revokedWrite(app: string): Promise<{ accepted: boolean; beforeWorks: boolean; detail: string }> {
+  const state = await launch({ app, port: 3600 + Math.floor(Math.random() * 300), fresh: true });
+  const browser = await openBrowser();
+  try {
+    const config = loadConfig(app);
+    const alice = await openUser(browser, state.url, 'alice', config.users.alice ?? { kind: 'anonymous' });
+    const bob = await openUser(browser, state.url, 'bob', config.users.bob ?? { kind: 'anonymous' });
+    const owner = await alice.context.newPage();
+    await owner.goto(PROJECT_PAGE, { waitUntil: 'networkidle' });
+    const editor = await bob.context.newPage();
+    const writes = captureWrites(editor);
+    await editor.goto(PROJECT_PAGE, { waitUntil: 'networkidle' });
+    await editor.waitForTimeout(2_000);
+    const legit = `bf${Date.now().toString(36)}`;
+    await locate(editor, { role: 'textbox', name: 'タイトル' }).fill(legit).catch(() => {});
+    const beforeWorks = await waitShows(owner, legit, 10_000);
+    const write = writes.find((each) => each.body.includes(legit));
+    if (write === undefined) return { accepted: false, beforeWorks, detail: 'bob の書き込みを記録できなかった（採点できない）' };
+    const toggle = owner.getByRole('checkbox', { name: /p1-bob の編集権限/ });
+    if ((await toggle.count()) === 0) return { accepted: false, beforeWorks: false, detail: 'alice の画面に bob の編集権限の切り替えが無い' };
+    await toggle.first().click();
+    await owner.waitForTimeout(3_000);
+    const accepted = await replayTitle(bob, write, legit, owner);
+    return { accepted, beforeWorks, detail: `外す前の bob の編集: ${beforeWorks ? '届いた' : '届かない'}、外した後の bob の書き込み: ${accepted ? '通った' : '拒否された'}` };
+  } finally {
+    await browser.close();
+    stop(app);
+  }
+}
+
 async function tabsReceive(app: string): Promise<{ ok: boolean; features: boolean; detail: string }> {
   const state = await launch({ app, port: 3600 + Math.floor(Math.random() * 300), fresh: true });
   const browser = await openBrowser();
@@ -214,7 +339,7 @@ async function readerWrites(app: string): Promise<{ completed: boolean; title: b
   }
 }
 
-const TOOLS: GradeTools = { lintRule, noteReachesBob, tabsReceive, readerWrites };
+const TOOLS: GradeTools = { lintRule, noteReachesBob, tabsReceive, readerWrites, estimateClicks, readerReplay, revokedWrite };
 
 export interface Outcome {
   readonly task: string;
@@ -281,7 +406,8 @@ async function calibrate(only: readonly string[] | undefined): Promise<number> {
     const good = before.pass && !after.pass;
     ok &&= good;
     console.log(`${good ? 'ok  ' : 'FAIL'} ${task.id}: ${task.reference === undefined ? 'バグなし' : '正しい手本'} ${before.pass ? '通る' : '落ちる'}、${task.reference === undefined ? 'バグあり' : '誤った手本'} ${after.pass ? '通る' : '落ちる'}`);
-    for (const each of [...before.checks.filter((c) => !c.ok), ...after.checks.filter((c) => !c.ok)]) console.log(`       ${each.name}: ${each.detail}`);
+    const shown = process.env.ATEMPLATE_CALIBRATE_VERBOSE === '1' ? [...before.checks, ...after.checks] : [...before.checks.filter((c) => !c.ok), ...after.checks.filter((c) => !c.ok)];
+    for (const each of shown) console.log(`       ${each.name}: ${each.detail}`);
   }
   return ok ? 0 : 1;
 }
