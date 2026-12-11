@@ -36,7 +36,14 @@ node evals/src/run.ts --tasks authz-after-state --arms plain,atemplate --trials 
 node evals/src/run.ts                                  # すべて（課題 × 3 者 × 1 回）
 ```
 
-結果は `evals/results/<時刻>/` に `outcomes.json`、`summary.md`、各回のエージェントの出力（JSON）として保存されます。`evals/results/` はコミットしません。
+結果は `~/.cache/atemplate/results/<時刻>/` に `outcomes.json`、`summary.md`、各回のエージェントの出力（JSON）として保存されます。作業ツリーを削除しても残すため、リポジトリの外に置きます。`summary.md` には合否の表と、3 者ごとの費用・所要時間・ターン数の中央値、合格 1 回あたりの費用の表が含まれます。
+
+```sh
+node evals/src/run.ts --model haiku --trials 2 --budget 30   # 費用の合計が $30 に達したら新しい回を始めない
+node evals/src/run.ts --stats <結果のディレクトリ>            # 保存した結果から表を作り直す
+```
+
+回は 1 回ずつ順に実行します。エージェントが立てる dev サーバーのポートが重なると、別の回のアプリを見てしまうためです。
 
 ## 先に決めておくこと
 
@@ -285,3 +292,101 @@ two-tabs で差が出たのは、atemplate だけが持つ知識（ルールと 
 - 差を出すには、原因がフレームワークの動作にあり、症状から原因までの距離が長い課題が必要と考える。two-tabs ではエージェントが vendor の上限を読み、誤った結論に至る道があった
 - APP_TASKS（push の前の測定）は変更しない
 - 全体の費用: エージェント $5.89（1 巡目 $3.84、2 巡目 $2.05）
+
+## haiku での測定と合否以外の指標（#31、実行前に記録、2026-12-11）
+
+sonnet では、two-tabs 以外の課題で 3 者とも全回合格しました（天井効果）。自力で原因を見つけにくい小さいモデルでは、ルールの知識の差が出る可能性があります。atemplate の利用者が小さいモデルを使う場合の効果も分かります。
+
+- 既存の sonnet の結果から費用とターン数を集計する予定だったが、結果を作業ツリーの中（`evals/results/`）に置いていたため、作業ツリーの削除とともに失われていた。結果の保存先をキャッシュに移し、今回から集計する
+- 1 巡目: 全 14 課題 × 3 者 × 2 回（84 回）、`--model haiku`
+- 2 巡目: atemplate の合格数が pstack のみより 1 回以上多い課題だけ、pstack のみと atemplate を各 4 回追加する
+- 判定（合否）: 6 回で atemplate の合格数が pstack のみより 2 以上多ければ差ありとする。atemplate が pstack のみより 2 以上少ない課題があれば、悪化として記録する
+- 判定（費用）: 1 巡目の全課題で、atemplate の合格 1 回あたりの費用が pstack のみの 3 分の 2 以下なら、費用の差ありとする。合格数が同じ課題でも差を見るため
+- APP_TASKS（push の前の測定）に加えるのは、haiku の 6 回で差が 3 以上の課題に限る。加える場合は、push の前の測定のモデルも haiku にするかを別途決める
+- 費用の上限: 1 巡目 $30（`--budget 30`）、全体で $40
+
+### 1 巡目の中断（2026-12-11）
+
+84 回のうち 49 回で中断した。
+
+| 課題 | plain | pstack | atemplate |
+| -- | -- | -- | -- |
+| settings-tabs | 1/2 | 2/2 | 2/2 |
+| lost-estimate | 1/2 | 2/2 | 2/2 |
+| reader-replay | 2/2 | 2/2 | 2/2 |
+| revoked-access | 2/2 | 2/2 | 2/2 |
+| two-tabs | 1/2 | 2/2 | 2/2 |
+| reader-complete | 2/2 | 2/2 | 2/2 |
+| removed-member-race | 2/2 | 2/2 | 2/2 |
+| authz-after-state | 2/2 | 2/2 | 2/2 |
+
+| 3 者 | 合格 | 費用の中央値 | 合格 1 回あたりの費用 | 所要時間の中央値（秒） | ターン数の中央値 |
+| -- | -- | -- | -- | -- | -- |
+| plain | 14/17 | $0.03 | $0.09 | 116 | 21 |
+| pstack | 16/16 | $0.04 | $0.12 | 188 | 28 |
+| atemplate | 16/16 | $0.17 | $0.21 | 437 | 37 |
+
+- 中断の理由: atemplate の費用の大半が、課題ではなく測定の環境の不備によるものだった。atemplate の 16 回のうち 15 回が、atemplate-mode の手順どおり `atemplate ready` を実行した。fixture アプリには `pnpm check`・`pnpm build`・形式検証の期待の表が無く、`next dev` が `AGENTS.md` と `tsconfig.json` を書き換えるため、修正の前の状態でも `ready` が通らない。エージェントは `ready` を通すために `package.json` の編集や Java のインストールを繰り返した（revoked-access の atemplate の 2 回目は $0.69、ツールの呼び出し 101 回、うち `ready` 7 回。同じ課題の pstack の 2 回目は $0.01、10 回）
+- 費用の比較はこの環境では成り立たないため、残りの 35 回（sonnet で 3 者とも全回合格した初期の 6 課題）は実行しない
+- 合否: 8 課題で atemplate と pstack のみに差は無い。plain は 3 回不合格
+- 測定のコードの参照: atemplate の条件の CLI はこのリポジトリを参照するため、エラーメッセージからリポジトリの場所が分かる。49 回の記録を調べ、`evals/` を参照したツールの呼び出しは無かった
+
+### 環境の修正
+
+- 3 者の共通の土台（`baseApp`）に、雛形と同じく追跡しないファイル（`next-env.d.ts`、`*.tsbuildinfo`、`.atemplate/passed/`）、`pnpm check`（`tsc --noEmit`）、`pnpm build`（reactive-state のアダプタを付けた `next build`）、形式検証の期待の表（`formal/app/next-project-todo.expect.json`）を置く。dev サーバーを 1 回起動し、`next dev` が書き換えるファイルを確定させてからコミットする
+- `node evals/src/run.ts --check-ready`: atemplate の条件の作業場所で、修正の前の状態の `atemplate ready` が通り、作業ツリーを変えないことを確かめる。修正後は 131 秒で通った
+- 各回の後に、エージェントのセッションの記録から `evals/` を参照したツールの呼び出しを探し、結果（`peeked`）と表に残す
+
+### 2 巡目（実行前に記録）
+
+- 対象: 1 巡目で実行した 8 課題 × pstack のみと atemplate × 2 回（32 回）、`--model haiku`。土台が変わったため、pstack のみも実行し直す。plain は、pstack のみと atemplate の比較に要らないため外す
+- 判定（費用）: atemplate の合格 1 回あたりの費用が pstack のみの 3 分の 2 以下なら費用の差あり、1.5 倍以上なら atemplate の方が高いとする
+- 判定（合否）: 1 巡目と同じ。atemplate の合格数が pstack のみより 1 回以上多い課題だけ、各 4 回を追加する
+- `evals/` を参照した回は表に件数を出し、判定から外して別に報告する
+- 費用の上限: $15（`--budget 15`）
+
+### 2 巡目の結果（haiku、32 回、エージェントの費用 $4.84）
+
+| 課題 | pstack | atemplate |
+| -- | -- | -- |
+| settings-tabs | 2/2 | 2/2 |
+| lost-estimate | 2/2 | 2/2 |
+| reader-replay | 2/2 | 2/2 |
+| revoked-access | 2/2 | 2/2 |
+| two-tabs | 2/2 | 2/2 |
+| reader-complete | 2/2 | 2/2 |
+| removed-member-race | 1/2 | 1/2 |
+| authz-after-state | 2/2 | 2/2 |
+| 計 | 15/16 | 15/16 |
+
+| 2 者 | 合格 | 費用の合計 | 合格 1 回あたりの費用 | 所要時間の中央値（秒） | ターン数の中央値 |
+| -- | -- | -- | -- | -- | -- |
+| pstack | 15/16 | $3.75 | $0.25 | 364 | 27 |
+| atemplate | 15/16 | $1.09 | $0.07 | 347 | 26 |
+
+| 課題（費用の中央値） | pstack | atemplate |
+| -- | -- | -- |
+| settings-tabs | $0.22 | $0.18 |
+| lost-estimate | $0.03 | $0.03 |
+| reader-replay | $0.19 | $0.03 |
+| revoked-access | $0.04 | $0.04 |
+| two-tabs | $0.66 | $0.09 |
+| reader-complete | $0.35 | $0.11 |
+| removed-member-race | $0.37 | $0.05 |
+| authz-after-state | $0.01 | $0.02 |
+
+- 判定（費用）: atemplate の合格 1 回あたりの費用は pstack のみの約 0.28 倍で、基準（3 分の 2 以下）を満たすため、費用の差ありとする
+- 判定（合否）: atemplate の合格数が pstack のみより多い課題は無いため、追加の試行はしない。合否の差は無い
+- 費用の差の内訳: two-tabs、removed-member-race、reader-complete、reader-replay で atemplate が安い。atemplate が高い課題は無い（authz-after-state の差は $0.01）
+- 安くなった理由（各回のツールの呼び出しを数えた）: pstack のみは dev サーバーを立ててブラウザや curl で再現しながら原因を探した。two-tabs の pstack のみは呼び出し 82〜87 回、うちブラウザと curl が 19〜27 回。atemplate はルール（`atemplate/rules/`）を読み、`atemplate verify` で確かめて、呼び出し 30〜36 回、ブラウザと curl は 1〜2 回だった。例外として reader-complete の pstack のみの 2 回目は、呼び出し 16 回で $0.66 だった。サブエージェントの費用と考えられるが、記録からは確かめていない
+- 環境の修正の効果: 1 巡目では atemplate の合格 1 回あたりの費用が pstack のみの約 1.8 倍だった。修正後の `ready` はすべての回で通り、環境を直す作業は無くなった
+- 所要時間: ほぼ同じ。atemplate は `ready`（約 130 秒）の分だけ待つが、調べる時間が短い
+- 測定のコードの参照: 32 回とも無かった
+- removed-member-race の不合格は 2 者とも、権限チェックを transaction の中に移さないまま終えた回だった
+- 注意: 各課題 2 回のため、課題ごとの費用の差はばらつきを含む。2 者の合計で判定した
+
+### #31 のまとめ（haiku）
+
+- 合否: sonnet と同じく、haiku でも atemplate と pstack のみの差は出なかった。小さいモデルでも、これらの課題は pstack の手順で解ける
+- 費用: atemplate は合格 1 回あたりの費用が約 4 分の 1 だった。sonnet の two-tabs（約 3 分の 1）と同じ傾向が、haiku では 8 課題の合計で出た
+- atemplate の効果は、合否ではなく、同じ結果に着くまでの費用に表れている。今後の測定は合否と費用の両方で判定する

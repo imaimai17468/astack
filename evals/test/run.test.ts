@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { gradingPort, safeGrade, stopLeftovers } from '../src/run.ts';
+import { gradingPort, median, peeks, sessionDir, settleBase, overBudget, safeGrade, stats, stopLeftovers, usage, type Outcome } from '../src/run.ts';
 import type { TASKS } from '../src/tasks.ts';
 
 test('採点の途中で例外が出たら止めずに不合格にする', async () => {
@@ -39,4 +39,72 @@ test('採点のポートは Next.js が予約済みとするポートを避け�
     assert.ok(port >= 4200 && port < 4500, String(port));
     assert.ok(!reserved.has(port) && !reserved.has(port + 1000), String(port));
   }
+});
+
+test('エージェントの出力から費用とターン数を読み、読めない出力では値を含めない', () => {
+  assert.deepEqual(usage(JSON.stringify({ total_cost_usd: 0.42, num_turns: 17 })), { cost: 0.42, turns: 17 });
+  assert.deepEqual(usage(''), {});
+  assert.deepEqual(usage('{"total_cost_usd":"0.4"}'), {});
+});
+
+test('中央値は偶数個なら中央の 2 つの平均、空なら値なし', () => {
+  assert.equal(median([3, 1, 2]), 2);
+  assert.equal(median([4, 1, 3, 2]), 2.5);
+  assert.equal(median([]), undefined);
+});
+
+const outcome = (arm: Outcome['arm'], pass: boolean, cost: number | undefined, turns?: number): Outcome =>
+  ({ task: 't', arm, trial: 1, grade: { pass, checks: [] }, agent: { exit: 0, seconds: 10, ...(cost === undefined ? {} : { cost }), ...(turns === undefined ? {} : { turns }) }, app: '' }) as unknown as Outcome;
+
+test('3 者ごとに費用の中央値と合格 1 回あたりの費用を出す', () => {
+  const table = stats([outcome('pstack', true, 1, 30), outcome('pstack', false, 3, 50), outcome('atemplate', true, 0.2, 8), outcome('atemplate', true, 0.4, 12)], ['pstack', 'atemplate']);
+  assert.match(table, /\| pstack \| 1\/2 \| \$2\.00 \| \$4\.00 \| 10 \| 40 \|/);
+  assert.match(table, /\| atemplate \| 2\/2 \| \$0\.30 \| \$0\.30 \| 10 \| 10 \|/);
+});
+
+test('費用の分からない回や合格の無い 3 者には、合格 1 回あたりの費用を出さない', () => {
+  const table = stats([outcome('plain', true, undefined), outcome('pstack', false, 1)], ['plain', 'pstack']);
+  assert.match(table, /\| plain \| 1\/1 \| - \| - \|/);
+  assert.match(table, /\| pstack \| 0\/1 \| \$1\.00 \| - \|/);
+});
+
+test('費用の合計が上限に達したら新しい回を始めない', () => {
+  const runs = [outcome('plain', true, 2), outcome('plain', true, 3)];
+  assert.equal(overBudget(runs, undefined), false);
+  assert.equal(overBudget(runs, 5.01), false);
+  assert.equal(overBudget(runs, 5), true);
+});
+
+test('エージェントが測定のコードを参照したツールの呼び出しを見つける', () => {
+  const home = mkdtempSync(path.join(tmpdir(), 'home-'));
+  const app = mkdtempSync(path.join(tmpdir(), 'app-'));
+  const evalsDir = '/repo/evals';
+  mkdirSync(sessionDir(app, home), { recursive: true });
+  const call = (input: unknown) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input }] } });
+  const lines = [
+    call({ command: 'cat src/permissions.ts' }),
+    JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', content: 'see /repo/evals/src/tasks.ts' }] } }),
+    call({ file_path: '/repo/evals/src/tasks.ts' }),
+    '{"type":"assistant", /repo/evals 途中で切れた行',
+  ];
+  writeFileSync(path.join(sessionDir(app, home), 's.jsonl'), lines.join('\n'));
+  const found = peeks(app, home, evalsDir);
+  assert.equal(found.length, 1);
+  assert.match(found[0] ?? '', /tasks\.ts/);
+  assert.deepEqual(peeks(mkdtempSync(path.join(tmpdir(), 'app-')), home, evalsDir), []);
+});
+
+test('土台に pnpm check・pnpm build・形式検証の期待の表を置き、検証で変わるファイルを追跡しない', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'base-'));
+  mkdirSync(path.join(dir, 'src'));
+  mkdirSync(path.join(dir, '.atemplate'));
+  writeFileSync(path.join(dir, '.gitignore'), 'node_modules/\n');
+  writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ scripts: { dev: 'reactive dev' } }));
+  settleBase(dir);
+  const manifest = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
+  assert.equal(manifest.scripts['check'], 'tsc --noEmit');
+  assert.match(manifest.scripts['build'] ?? '', /NEXT_ADAPTER_PATH=.*next build/);
+  assert.match(readFileSync(path.join(dir, '.gitignore'), 'utf8'), /^next-env\.d\.ts$/m);
+  assert.match(readFileSync(path.join(dir, '.gitignore'), 'utf8'), /^\.atemplate\/passed\/$/m);
+  assert.ok(readFileSync(path.join(dir, '.atemplate', 'formal.expect.json'), 'utf8').length > 0);
 });
