@@ -32,7 +32,7 @@ poteto-mode の Non-negotiables に次を追加します。
 
 | 変えたもの | 通す検証 |
 | -- | -- |
-| どれでも | `pnpm atemplate doctor`、`pnpm check`、`pnpm atemplate verify` |
+| どれでも | `pnpm atemplate doctor`、`pnpm atemplate ready`（`pnpm check`、ビルド、`atemplate verify`、`atemplate verify formal`） |
 | state、setter、表示するもの | `atemplate verify two-users` |
 | 権限の判断、サーバー部、サーバー操作 | `atemplate verify matrix`、`pnpm mutation`、`pnpm oracles`、形式検証 |
 | ブラウザで動くモジュール、環境変数、共有モジュール | `atemplate verify bundle` |

@@ -193,3 +193,17 @@ test('テンプレートの pstack のバージョンは対応表の検証済み
   const stack = JSON.parse(readFileSync(path.join(import.meta.dirname, '..', '..', '..', 'template', 'atemplate', 'stack.json'), 'utf8')) as { pstack: { version: string } };
   assert.equal(stack.pstack.version, SUPPORT.pstack.tested);
 });
+
+test('pre-push フックが無効なら警告し、有効なら ok にする', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { app, home } = fixture(GOOD, (dir) => {
+    write(path.join(dir, 'atemplate', 'hooks', 'pre-push'), '#!/bin/sh\n');
+  });
+  execFileSync('git', ['init', '-q'], { cwd: app });
+  execFileSync('git', ['config', 'core.hooksPath', '.githooks'], { cwd: app });
+  const warned = doctor({ app, home, nodeVersion: '24.15.0' }).checks.find((each) => each.id === 'hooks');
+  assert.equal(warned?.status, 'warn');
+  assert.match(warned?.fix ?? '', /git config core\.hooksPath atemplate\/hooks/);
+  execFileSync('git', ['config', 'core.hooksPath', 'atemplate/hooks'], { cwd: app });
+  assert.equal(statusOf(doctor({ app, home, nodeVersion: '24.15.0' }), 'hooks'), 'ok');
+});

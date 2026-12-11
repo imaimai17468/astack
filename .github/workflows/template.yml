@@ -76,6 +76,13 @@ jobs:
       - name: 生成したアプリに CI のワークフローがある
         working-directory: ${{ env.APP }}
         run: test -f .github/workflows/atemplate.yml
+      - name: pre-push フックが有効で、ready の記録が無い push を停止する
+        working-directory: ${{ env.APP }}
+        run: |
+          test "$(git config core.hooksPath)" = atemplate/hooks
+          git init -q --bare "$RUNNER_TEMP/remote.git"
+          git -c user.name=ci -c user.email=ci@localhost commit -q --allow-empty -m "push の確認"
+          if git push -q "$RUNNER_TEMP/remote.git" HEAD:refs/heads/main; then echo "記録が無いのに push できた"; exit 1; fi
       - if: always()
         uses: actions/upload-artifact@v4
         with:

@@ -4,6 +4,6 @@ description: 常に読む数行。ルールの起点と完了前に実行する�
 ---
 - このアプリケーションは reactive-state と Upwind で開発しています。ルールの優先順位は reactive-state の公式ルール、atemplate、pstack の一般ルールの順です。
 - 公式のルールとドキュメントは `pnpm atemplate doctor` が出力する URL から参照します。記憶に頼って書きません。
-- 完了を報告する前に `pnpm check` と `pnpm atemplate verify` を通します。結果の行と証跡の配置先を報告に記載します。
+- 完了を報告する前に `pnpm atemplate ready` を通します（`pnpm check`、ビルド、`atemplate verify`、`atemplate verify formal`）。結果の行と証跡の配置先を報告に記載します。push は ready の記録が無いと pre-push フックが停止します。
 - 機械で検出できるルールはコンパイラと lint と検証が検出します。検出されたら回避せずに修正します。
 - 管理ファイル（`atemplate/managed.json` に記載のもの）は編集しません。編集が必要なら理由をオペレーターに伝えます。

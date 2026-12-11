@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ParseArgsOptionsConfig } from 'node:util';
 
@@ -6,6 +6,7 @@ import { alive, createFixture, instanceDoctor, launch, loadConfig, readLaunch, r
 
 import { doctor, failed, formatReport } from './doctor.ts';
 import { runFormal } from './formal.ts';
+import { checkPrePush, ready } from './gate.ts';
 import { quick, type Hook } from './quick.ts';
 import { writeRules } from './rules.ts';
 import { formatUpgrade, upgrade } from './upgrade.ts';
@@ -108,6 +109,35 @@ export const COMMANDS: Record<string, Command> = {
       const report = await upgrade({ app, to: text(values, 'to', local === undefined ? 'main' : 'local'), ...(local === undefined ? {} : { local }) });
       console.log(formatUpgrade(report));
       return report.files.some((each) => each.result === 'conflict') ? 1 : 0;
+    },
+  },
+  ready: {
+    summary: 'push の前に全検証を実行し、通った内容を記録する（pre-push フックが照合する）',
+    help: [
+      '使い方: atemplate ready [--app <dir>]',
+      '',
+      'pnpm check、pnpm build、atemplate verify、atemplate verify formal を順に実行する。',
+      'すべて通り、実行の前後で作業ツリーが変わっていなければ .atemplate/passed/<tree>.json に記録する。',
+      'pre-push フック（atemplate prepush）は、push するコミットの内容にこの記録があるかを照合する。',
+    ].join('\n'),
+    options: { app: { type: 'string' } },
+    run(values) {
+      return ready(path.resolve(text(values, 'app', process.cwd())));
+    },
+  },
+  prepush: {
+    summary: 'pre-push フック用。push するコミットの内容に atemplate ready の記録があるかを照合する',
+    help: [
+      '使い方: atemplate prepush [--app <dir>]',
+      '',
+      'git の pre-push フックから実行する。標準入力は git が渡す <local ref> <local sha> <remote ref> <remote sha> の行。',
+      '記録が無ければ終了コード 1 で push を止める。',
+    ].join('\n'),
+    options: { app: { type: 'string' } },
+    run(values) {
+      const result = checkPrePush(path.resolve(text(values, 'app', process.cwd())), readFileSync(0, 'utf8'));
+      if (result.message !== '') console.error(result.message);
+      return result.ok ? 0 : 1;
     },
   },
   quick: {

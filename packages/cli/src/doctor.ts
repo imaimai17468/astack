@@ -1,8 +1,10 @@
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
+import { HOOKS_PATH } from './gate.ts';
 import { writeRules } from './rules.ts';
 import { atLeast, parseVersion, sameMinor } from './semver.ts';
 import { SUPPORT } from '@atemplate/verify';
@@ -45,6 +47,22 @@ interface StackFile {
 interface Manifest {
   readonly atemplateRef: string;
   readonly files: Readonly<Record<string, string>>;
+}
+
+/** git リポジトリなら、pre-push フック（atemplate/hooks）が有効かを確認する。 */
+export function checkHooks(app: string): Check[] {
+  if (!existsSync(path.join(app, '.git')) || !existsSync(path.join(app, HOOKS_PATH, 'pre-push'))) return [];
+  const result = spawnSync('git', ['config', 'core.hooksPath'], { cwd: app, encoding: 'utf8' });
+  const value = (result.stdout ?? '').trim();
+  if (value === HOOKS_PATH) return [{ id: 'hooks', status: 'ok', message: `pre-push フックが有効（core.hooksPath=${HOOKS_PATH}）` }];
+  return [
+    {
+      id: 'hooks',
+      status: 'warn',
+      message: `pre-push フックが無効（core.hooksPath=${value === '' ? '未設定' : value}）`,
+      fix: `git config core.hooksPath ${HOOKS_PATH} を実行する。push の前に atemplate ready の記録を照合するようになる。`,
+    },
+  ];
 }
 
 /** create-atemplate で作ったアプリの管理ファイルと vendor を確かめる。 */
@@ -373,6 +391,7 @@ export function doctor(options: DoctorOptions): DoctorReport {
 
   checks.push(...checkProject(app));
   checks.push(...checkManaged(app));
+  checks.push(...checkHooks(app));
   const docsBase = reactiveDocs.docs?.base;
   if (docsBase !== undefined && existsSync(path.join(app, 'atemplate', 'rules'))) {
     const stale = writeRules(app, docsBase, true);

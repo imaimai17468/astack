@@ -1,0 +1,5 @@
+#!/bin/sh
+# atemplate:managed atemplate upgrade が更新する。変更すると atemplate doctor が通知する。
+#
+# push するコミットの内容で atemplate ready が通った記録があるかを照合する。無ければ push を止める。
+exec node "$(git rev-parse --show-toplevel)/atemplate/vendor/atemplate/cli/src/cli.ts" prepush
