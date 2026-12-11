@@ -27,6 +27,8 @@ atemplate launch --app <アプリ> --port 3100 --fresh
 atemplate verify
 ```
 
+push の前は `atemplate ready` を実行します。`pnpm check`、ビルド、`atemplate verify`、`atemplate verify formal` を順に実行し、すべて通った作業ツリーを `.atemplate/passed/` に記録します。pre-push フック（`atemplate/hooks/pre-push`）は、push するコミットの内容にこの記録が無ければ停止します。
+
 試用するアプリが無いときは create-atemplate でテンプレートから作成します。reactive-state の fixture でも試せます。
 
 ```sh

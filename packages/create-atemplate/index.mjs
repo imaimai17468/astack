@@ -138,6 +138,8 @@ async function main(argv) {
   }
   if (values['no-git'] !== true) {
     execFileSync('git', ['init', '-q'], { cwd: dir });
+    // 依存のインストール（prepare）は git init より前に実行されるため、ここでも pre-push フックを有効にする。
+    execFileSync('git', ['config', 'core.hooksPath', 'atemplate/hooks'], { cwd: dir });
     execFileSync('git', ['add', '-A'], { cwd: dir });
     execFileSync('git', ['-c', 'user.name=create-atemplate', '-c', 'user.email=create-atemplate@localhost', 'commit', '-qm', 'create-atemplate'], { cwd: dir });
   }

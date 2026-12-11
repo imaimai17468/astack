@@ -18,6 +18,7 @@
     "atemplate/rules/features.md",
     "atemplate/rules/reactive.md",
     "atemplate/rules/tests.md",
-    ".github/workflows/atemplate.yml"
+    ".github/workflows/atemplate.yml",
+    "atemplate/hooks/pre-push"
   ]
 }
