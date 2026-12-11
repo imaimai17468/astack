@@ -5,7 +5,7 @@
 //   node index.mjs <dir> [--ref <atemplate の ref>] [--local <atemplate のリポジトリ>] [--skip-install] [--no-git]
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -35,6 +35,36 @@ async function downloadRepo(sha) {
   execFileSync('tar', ['-xzf', file, '-C', work]);
   const top = readdirSync(work).find((name) => name !== 'atemplate.tar.gz');
   return path.join(work, top);
+}
+
+/**
+ * 利用者が所有するテンプレートのファイル。生成後は利用者が編集し、atemplate upgrade の対象にしない。
+ * 末尾が / のものはディレクトリ。これ以外のテンプレートのファイルはすべて managed.json に記載する。
+ */
+export const USER_OWNED = ['src/', '.atemplate/', 'package.json', 'gitignore', 'atemplate/managed.json'];
+
+function templateFiles(dir, base = dir) {
+  const out = [];
+  for (const entry of readdirSync(dir).sort()) {
+    if (entry === 'node_modules') continue;
+    const full = path.join(dir, entry);
+    const relative = path.relative(base, full).split(path.sep).join('/');
+    if (relative === 'atemplate/vendor') continue;
+    if (statSync(full).isDirectory()) out.push(...templateFiles(full, base));
+    else out.push(relative);
+  }
+  return out;
+}
+
+/** managed.json の記載漏れ（unlisted）と、存在しないファイルの記載（missing）を返す。 */
+export function checkManagedList(templateDir) {
+  const listed = JSON.parse(readFileSync(path.join(templateDir, 'atemplate', 'managed.json'), 'utf8')).files;
+  const files = templateFiles(templateDir);
+  const owned = (file) => USER_OWNED.some((entry) => (entry.endsWith('/') ? file.startsWith(entry) : file === entry));
+  return {
+    unlisted: files.filter((file) => !owned(file) && !listed.includes(file)),
+    missing: listed.filter((file) => !files.includes(file)),
+  };
 }
 
 /** 書き出したアプリの管理ファイルと、その中身のハッシュを記録する。doctor と upgrade が読む。 */
