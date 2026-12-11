@@ -1,12 +1,13 @@
 # 依存の定期的な更新。脆弱性の修正はリポジトリの設定（セキュリティの更新）で別に作られる。
 # cooldown: 公開から 7 日が経つまで新しいバージョンを提案しない。公開直後の悪意のあるバージョンを避けるため。
 # template/package.json は stack.json とそろえて人が更新するため、対象にしない。
+# @types/node のメジャーバージョンは、実行する Node.js（engines の 24）に合わせるため上げない。
 version: 2
 updates:
+  # Dependabot はリポジトリ直下の .github/workflows だけを更新する。生成したアプリの CI（template/.github/workflows）は
+  # tools/action-versions.ts の検査（pnpm check）で、ここの更新にそろえる。
   - package-ecosystem: github-actions
-    directories:
-      - /
-      - /template
+    directory: /
     schedule:
       interval: weekly
     cooldown:
@@ -22,6 +23,9 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
     groups:
       development:
         dependency-type: development
@@ -35,6 +39,13 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+      # formal は実行時に TypeScript のコンパイラ API（ts.createSourceFile など）で権限チェックを読む。
+      # TypeScript 7 はコンパイラ API を公開しないため、7 では atemplate verify formal が動かない（#35）。
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
     groups:
       formal:
         patterns: ['*']
