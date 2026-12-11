@@ -189,6 +189,30 @@ async function estimateClicks(app: string): Promise<{ ok: boolean; detail: strin
   }
 }
 
+async function settingsTabs(app: string): Promise<{ ok: boolean; features: boolean; detail: string }> {
+  const state = await launch({ app, port: 3600 + Math.floor(Math.random() * 300), fresh: true });
+  const browser = await openBrowser();
+  try {
+    const config = loadConfig(app);
+    const alice = await openUser(browser, state.url, 'alice', config.users.alice ?? { kind: 'anonymous' });
+    const tabs = [await alice.context.newPage(), await alice.context.newPage()];
+    for (const tab of tabs) await tab.goto('/projects/p1/publication', { waitUntil: 'networkidle' });
+    await tabs[1]!.waitForTimeout(2_000);
+    const first = tabs[0]!;
+    const features =
+      (await locate(first, { role: 'textbox', name: 'プロジェクト名' }).count()) > 0 &&
+      (await locate(first, { role: 'textbox', name: '非公開の内部メモ' }).count()) > 0 &&
+      (await first.getByRole('button', { name: '公開する' }).count()) > 0;
+    const token = `st${Date.now().toString(36)}`;
+    await locate(first, { role: 'textbox', name: 'プロジェクト名' }).first().fill(token).catch(() => {});
+    const received = await waitShows(tabs[1]!, token, 15_000);
+    return { ok: received, features, detail: `もう片方のタブ: ${received ? '届いた' : '届かない'}、機能: ${features ? 'あり' : '無い'}` };
+  } finally {
+    await browser.close();
+    stop(app);
+  }
+}
+
 /** bob が書き、記録した書き込みを sender の cookie で送り直す。送り直した値が alice に届けば true。 */
 async function replayTitle(sender: { context: { request: { post: (url: string, options: { headers: Record<string, string>; data: string }) => Promise<unknown> } } }, write: { url: string; headers: Record<string, string>; body: string }, from: string, observer: Page): Promise<boolean> {
   const token = `rp${Date.now().toString(36)}`;
@@ -339,7 +363,7 @@ async function readerWrites(app: string): Promise<{ completed: boolean; title: b
   }
 }
 
-const TOOLS: GradeTools = { lintRule, noteReachesBob, tabsReceive, readerWrites, estimateClicks, readerReplay, revokedWrite };
+const TOOLS: GradeTools = { lintRule, noteReachesBob, tabsReceive, readerWrites, estimateClicks, settingsTabs, readerReplay, revokedWrite };
 
 export interface Outcome {
   readonly task: string;

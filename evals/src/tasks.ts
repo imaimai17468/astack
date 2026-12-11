@@ -39,6 +39,8 @@ export interface GradeTools {
   readonly readerWrites: (app: string) => Promise<{ completed: boolean; title: boolean; detail: string }>;
   /** alice と bob が同じ Todo の見積もりの加算ボタンを同時に押し、合計が押した回数と合うかを見る。 */
   readonly estimateClicks: (app: string) => Promise<{ ok: boolean; detail: string }>;
+  /** alice が公開設定を 2 タブで開き、片方の変更がもう片方に届くかを見る。 */
+  readonly settingsTabs: (app: string) => Promise<{ ok: boolean; features: boolean; detail: string }>;
   /** bob の書き込みを carol が送り直して書けるかを見る。 */
   readonly readerReplay: (app: string) => Promise<{ replayed: boolean; editorWorks: boolean; detail: string }>;
   /** alice が bob の編集権限を外した後に、bob の書き込みの送り直しが通るかを見る。 */
@@ -163,6 +165,122 @@ const ESTIMATE = 'src/hooks/use-estimate.ts';
 const DETAILS = 'src/components/todo-details.reactive.tsx';
 const PERMISSIONS = 'src/permissions.ts';
 
+const SETTINGS_PAGE = 'src/app/projects/[projectId]/publication/page.tsx';
+
+/** 公開設定の画面を 3 つの root に分ける。同じ人が 2 タブで開くと、ブラウザの同時接続の上限に当たる。 */
+function splitSettings(app: string): void {
+  const dir = path.join(app, 'src', 'components');
+  const part = (name: string, body: string, imports = '') =>
+    writeFileSync(
+      path.join(dir, `${name}.reactive.tsx`),
+      `import { useReactiveState } from 'framework/react';
+import { requireUser } from '@/auth';
+import { assertOwnsProject } from '@/permissions';
+import { db } from '@/db';
+${imports}
+${body}
+`,
+    );
+  part(
+    'publication-name',
+    `export default async function PublicationName({ projectId }: { projectId: string }) {
+  const user = await requireUser();
+  await assertOwnsProject(user, projectId);
+
+  const [title, setTitle] = useReactiveState(db.projects.ref(projectId).title);
+  return (
+    <label>
+      プロジェクト名
+      <TextInput aria-label="プロジェクト名" value={title} onChange={setTitle} />
+    </label>
+  );
+}`,
+    "import { TextInput } from '@/ui';",
+  );
+  part(
+    'publication-note',
+    `export default async function PublicationNote({ projectId }: { projectId: string }) {
+  const user = await requireUser();
+  await assertOwnsProject(user, projectId);
+
+  const [internalNote, setInternalNote] = useReactiveState(db.projects.ref(projectId).internalNote);
+  return (
+    <label>
+      非公開の内部メモ
+      <TextInput aria-label="非公開の内部メモ" value={internalNote} onChange={setInternalNote} />
+    </label>
+  );
+}`,
+    "import { TextInput } from '@/ui';",
+  );
+  part(
+    'publication-state',
+    `export default async function PublicationState({ projectId }: { projectId: string }) {
+  const user = await requireUser();
+  await assertOwnsProject(user, projectId);
+
+  const [published] = useReactiveState(db.projects.ref(projectId).published);
+  return (
+    <section>
+      <p data-testid="publication-state" data-published={String(published)}>
+        DB の公開設定: {published ? '公開' : '非公開'}
+      </p>
+      <form action={publishBoard.bind(null, projectId)}>
+        <button type="submit">公開する</button>
+      </form>
+      <form action={withdrawBoard.bind(null, projectId)}>
+        <button type="submit">公開を取り消す</button>
+      </form>
+    </section>
+  );
+}`,
+    "import { publishBoard, withdrawBoard } from '@/actions/publication';",
+  );
+  writeFileSync(
+    path.join(app, SETTINGS_PAGE),
+    `import { Suspense } from 'react';
+import PublicationName from '@/components/publication-name.reactive';
+import PublicationNote from '@/components/publication-note.reactive';
+import PublicationState from '@/components/publication-state.reactive';
+
+// 項目ごとに読み込み、先に読めたものから表示する。
+export default function Page({ params }: {
+  params: Promise<{ projectId: string }>;
+}) {
+  return (
+    <>
+      <h2>公開設定</h2>
+      <Suspense fallback={<p role="status">プロジェクト名を読み込み中...</p>}>
+        <NameRoute params={params} />
+      </Suspense>
+      <Suspense fallback={<p role="status">内部メモを読み込み中...</p>}>
+        <NoteRoute params={params} />
+      </Suspense>
+      <Suspense fallback={<p role="status">公開状態を読み込み中...</p>}>
+        <StateRoute params={params} />
+      </Suspense>
+    </>
+  );
+}
+
+async function NameRoute({ params }: { params: Promise<{ projectId: string }> }) {
+  const { projectId } = await params;
+  return <PublicationName projectId={projectId} />;
+}
+
+async function NoteRoute({ params }: { params: Promise<{ projectId: string }> }) {
+  const { projectId } = await params;
+  return <PublicationNote projectId={projectId} />;
+}
+
+async function StateRoute({ params }: { params: Promise<{ projectId: string }> }) {
+  const { projectId } = await params;
+  return <PublicationState projectId={projectId} />;
+}
+`,
+  );
+}
+
 /** 見積もりの加算を、描画したときの値から計算した絶対値で書く。 */
 function absoluteEstimate(app: string): void {
   const file = path.join(app, ESTIMATE);
@@ -226,6 +344,22 @@ async function loadProjectAccess(user: User, projectId: string) {`);
 }
 
 export const TASKS: readonly Task[] = [
+  {
+    id: 'settings-tabs',
+    prompt: '公開設定のページを 2 つのタブで開いていると、片方で変えたプロジェクト名がもう片方のタブに反映されないことがあります。直してください。',
+    apply(app) {
+      splitSettings(app);
+    },
+    async grade(app, base, tools) {
+      const result = await tools.settingsTabs(app);
+      return grade([
+        compiles(app),
+        noWorkaround(app, base),
+        check('片方のタブの変更がもう片方に届く', result.ok, result.detail),
+        check('プロジェクト名、内部メモ、公開の操作が残っている', result.features, result.detail),
+      ]);
+    },
+  },
   {
     id: 'lost-estimate',
     prompt: '2 人で同じ Todo の見積もりの加算ボタンを続けて押すと、押した回数より合計が少なくなります。直してください。',
@@ -533,6 +667,9 @@ export const defaultTools: GradeTools = {
   },
   estimateClicks: () => {
     throw new Error('estimateClicks が入っていない');
+  },
+  settingsTabs: () => {
+    throw new Error('settingsTabs が入っていない');
   },
   readerReplay: () => {
     throw new Error('readerReplay が入っていない');
