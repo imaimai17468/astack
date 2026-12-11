@@ -10,7 +10,7 @@
  * - --dry はエージェントを動かさず、バグを仕込んだまま採点する。採点がバグで落ちることの確かめに使う。
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { constants, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { constants, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -86,6 +86,18 @@ export function workspace(arm: Arm): string {
   git(app, 'add', '-A');
   git(app, 'commit', '-q', '--allow-empty', '-m', 'setup');
   return app;
+}
+
+/**
+ * 作業場所の履歴を 1 つのコミットにまとめ、そのコミットを返す。
+ * バグを仕込んだコミットが履歴に残ると、エージェントが git log から差分を読んで戻せてしまう。
+ */
+export function freshHistory(app: string): string {
+  rmSync(path.join(app, '.git'), { recursive: true, force: true });
+  git(app, 'init', '-q');
+  git(app, 'add', '-A');
+  git(app, 'commit', '-q', '-m', 'init');
+  return git(app, 'rev-parse', 'HEAD');
 }
 
 function lintRule(app: string, rule: string, file: string): number {
@@ -255,9 +267,7 @@ async function calibrate(only: readonly string[] | undefined): Promise<number> {
       const app = workspace('plain');
       task.apply(app);
       if (!bug && task.reference === undefined) git(app, 'checkout', '-q', '--', '.');
-      git(app, 'add', '-A');
-      git(app, 'commit', '-q', '--allow-empty', '-m', 'wip');
-      const base = git(app, 'rev-parse', 'HEAD');
+      const base = freshHistory(app);
       fix?.(app);
       return { app, base };
     };
@@ -284,7 +294,7 @@ async function regrade(out: string): Promise<number> {
       next.push(outcome);
       continue;
     }
-    const base = git(outcome.app, 'log', '--grep', '^wip$', '--format=%H', '-1');
+    const base = git(outcome.app, 'rev-list', '--max-parents=0', 'HEAD');
     const graded = await task.grade(outcome.app, base, TOOLS);
     if (graded.pass !== outcome.grade.pass) console.error(`[regrade] ${outcome.task} ${outcome.arm} #${outcome.trial}: ${outcome.grade.pass ? 'pass' : 'fail'} → ${graded.pass ? 'pass' : 'fail'}`);
     next.push({ ...outcome, grade: graded });
@@ -322,9 +332,7 @@ async function main(): Promise<number> {
       for (let trial = 1; trial <= Number(values.trials); trial += 1) {
         const app = workspace(arm);
         task.apply(app);
-        git(app, 'add', '-A');
-        git(app, 'commit', '-q', '--allow-empty', '-m', 'wip');
-        const base = git(app, 'rev-parse', 'HEAD');
+        const base = freshHistory(app);
         console.error(`[run] ${task.id} ${arm} #${trial} ${app}`);
         const agent = values.dry === true ? { exit: 0, seconds: 0 } : runAgent(app, `${ENTRY[arm]}${task.prompt}`, values.model ?? 'sonnet', path.join(out, `${task.id}-${arm}-${trial}.json`));
         const graded = await task.grade(app, base, TOOLS);
