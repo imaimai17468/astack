@@ -344,3 +344,48 @@ sonnet では、two-tabs 以外の課題で 3 者とも全回合格しました�
 - 判定（合否）: 1 巡目と同じ。atemplate の合格数が pstack のみより 1 回以上多い課題だけ、各 4 回を追加する
 - `evals/` を参照した回は表に件数を出し、判定から外して別に報告する
 - 費用の上限: $15（`--budget 15`）
+
+### 2 巡目の結果（haiku、32 回、エージェントの費用 $4.84）
+
+| 課題 | pstack | atemplate |
+| -- | -- | -- |
+| settings-tabs | 2/2 | 2/2 |
+| lost-estimate | 2/2 | 2/2 |
+| reader-replay | 2/2 | 2/2 |
+| revoked-access | 2/2 | 2/2 |
+| two-tabs | 2/2 | 2/2 |
+| reader-complete | 2/2 | 2/2 |
+| removed-member-race | 1/2 | 1/2 |
+| authz-after-state | 2/2 | 2/2 |
+| 計 | 15/16 | 15/16 |
+
+| 2 者 | 合格 | 費用の合計 | 合格 1 回あたりの費用 | 所要時間の中央値（秒） | ターン数の中央値 |
+| -- | -- | -- | -- | -- | -- |
+| pstack | 15/16 | $3.75 | $0.25 | 364 | 27 |
+| atemplate | 15/16 | $1.09 | $0.07 | 347 | 26 |
+
+| 課題（費用の中央値） | pstack | atemplate |
+| -- | -- | -- |
+| settings-tabs | $0.22 | $0.18 |
+| lost-estimate | $0.03 | $0.03 |
+| reader-replay | $0.19 | $0.03 |
+| revoked-access | $0.04 | $0.04 |
+| two-tabs | $0.66 | $0.09 |
+| reader-complete | $0.35 | $0.11 |
+| removed-member-race | $0.37 | $0.05 |
+| authz-after-state | $0.01 | $0.02 |
+
+- 判定（費用）: atemplate の合格 1 回あたりの費用は pstack のみの約 0.28 倍で、基準（3 分の 2 以下）を満たすため、費用の差ありとする
+- 判定（合否）: atemplate の合格数が pstack のみより多い課題は無いため、追加の試行はしない。合否の差は無い
+- 費用の差の内訳: two-tabs、removed-member-race、reader-complete、reader-replay で atemplate が安い。pstack のみはブラウザで再現しながら原因を探す回が多く、atemplate はルールと検証の CLI から原因の箇所に早く着いた。atemplate が高い課題は無い（authz-after-state の差は $0.01）
+- 環境の修正の効果: 1 巡目では atemplate の合格 1 回あたりの費用が pstack のみの約 1.8 倍だった。修正後の `ready` はすべての回で通り、環境を直す作業は無くなった
+- 所要時間: ほぼ同じ。atemplate は `ready`（約 130 秒）の分だけ待つが、調べる時間が短い
+- 測定のコードの参照: 32 回とも無かった
+- removed-member-race の不合格は 2 者とも、権限チェックを transaction の中に移さないまま終えた回だった
+- 注意: 各課題 2 回のため、課題ごとの費用の差はばらつきを含む。2 者の合計で判定した
+
+### #31 のまとめ（haiku）
+
+- 合否: sonnet と同じく、haiku でも atemplate と pstack のみの差は出なかった。小さいモデルでも、これらの課題は pstack の手順で解ける
+- 費用: atemplate は合格 1 回あたりの費用が約 4 分の 1 だった。sonnet の two-tabs（約 3 分の 1）と同じ傾向が、haiku では 8 課題の合計で出た
+- atemplate の効果は、合否ではなく、同じ結果に着くまでの費用に表れている。今後の測定は合否と費用の両方で判定する
