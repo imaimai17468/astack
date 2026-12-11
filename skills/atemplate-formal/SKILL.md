@@ -70,13 +70,15 @@ node formal/run.ts --list                     # 一覧と期待
 node formal/run.ts --app <アプリの src> --expect <アプリの expect.json>
 ```
 
-create-atemplate で作成したアプリでは期待をアプリの `.atemplate/formal.expect.json` に置きます。`.atemplate/verify.json` の隣です。create-atemplate はテンプレートの期待を生成します。表やメンバーの持ち方を変えたらそれに合わせて修正します。atemplate の checkout の場所を `<atemplate>` と書きます。アプリのルートで実行します。
+create-atemplate で作成したアプリでは期待をアプリの `.atemplate/formal.expect.json` に置きます。`.atemplate/verify.json` の隣です。create-atemplate はテンプレートの期待を生成します。表やメンバーの持ち方を変えたらそれに合わせて修正します。アプリのルートで次を実行します。
 
 ```sh
-node <atemplate>/formal/run.ts --app src --expect .atemplate/formal.expect.json
+pnpm atemplate verify formal
 ```
 
-`--app` を渡すとテンプレートと fixture とコンパイラの検査は実行しません。手で書いた TLA+ のモデルは実行します。アプリだけを検証するときは `--only AppPermissions` を追加します。
+このコマンドは `atemplate/vendor/atemplate/formal/run.ts` を `--app src --expect .atemplate/formal.expect.json --only AppPermissions` で実行します。初回は依存を `npm ci` でインストールします。Java 11 以上が必要です。PATH に無ければ mise で用意します。アプリの CI（`.github/workflows/atemplate.yml`）も同じコマンドを実行します。
+
+`--app` を渡すとテンプレートと fixture とコンパイラの検査は実行しません。`--only AppPermissions` を付けると手で書いた TLA+ のモデルも実行しません。これらはアプリに依存せず、atemplate のリポジトリの CI が固定したバージョンに対して検査しています。手で書いたモデルも実行するときは `node atemplate/vendor/atemplate/formal/run.ts --app src --expect .atemplate/formal.expect.json` を実行します。
 
 ## 結果の読み方
 

@@ -196,12 +196,14 @@ async function prepareAtemplate(spec) {
   const local = process.env.ATEMPLATE_LOCAL;
   if (local !== undefined && local !== '') return path.resolve(local);
   const cached = path.join(CACHE, 'vendor', 'atemplate', spec.ref);
-  if (existsSync(path.join(cached, 'packages'))) return cached;
+  if (existsSync(path.join(cached, 'packages')) && existsSync(path.join(cached, 'formal'))) return cached;
   log(`atemplate ${spec.ref.slice(0, 12)} を取得する`);
   const source = await download(spec.repo, spec.ref);
   mkdirSync(path.dirname(cached), { recursive: true });
   const work = mkdtempSync(path.join(tmpdir(), 'atemplate-runtime-'));
   cpSync(path.join(source, 'packages'), path.join(work, 'packages'), { recursive: true });
+  cpSync(path.join(source, 'formal'), path.join(work, 'formal'), { recursive: true, filter: (file) => !file.split(path.sep).includes('node_modules') });
+  rmSync(cached, { recursive: true, force: true });
   renameSync(work, cached);
   return cached;
 }
@@ -249,6 +251,10 @@ async function main() {
     const marker = { ref: local ? `local:${Date.now()}` : stack.atemplate.ref };
     place(from, path.join(VENDOR, 'atemplate', name), marker);
   }
+  // 形式検証（atemplate verify formal）の実行部。依存は atemplate verify formal が npm ci で入れる。
+  const formal = path.join(atemplate, 'formal');
+  if (!existsSync(formal)) throw new Error(`${formal} が無い`);
+  place(formal, path.join(VENDOR, 'atemplate', 'formal'), { ref: local ? `local:${Date.now()}` : stack.atemplate.ref });
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
