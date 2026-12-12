@@ -24,7 +24,10 @@ jobs:
           path: ~/.cache/atemplate
           key: reactive-state-${{ hashFiles('packages/verify/src/support.ts') }}
       - run: pnpm install --frozen-lockfile
-      - run: sudo apt-get update
+      # packages.microsoft.com は一部のランナー（AWS 上）に 403 を返し、apt-get update が失敗する。使わないため外す。
+      - run: |
+          grep -rl packages.microsoft.com /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null | xargs -r sudo rm -f
+          sudo apt-get update
       - run: node packages/verify/node_modules/playwright-core/cli.js install --with-deps chromium
       - run: pnpm -s atemplate fixture "$APP"
       - run: pnpm -s atemplate launch --app "$APP" --port 3100 --fresh
