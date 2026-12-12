@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { gradingPort, median, peeks, sessionDir, settleBase, overBudget, safeGrade, stats, stopLeftovers, usage, type Outcome } from '../src/run.ts';
+import { gradingPort, median, peeks, removeDoctor, removePlaybooks, sessionDir, settleBase, overBudget, safeGrade, stats, stopLeftovers, usage, type Outcome } from '../src/run.ts';
 import type { TASKS } from '../src/tasks.ts';
 
 test('採点の途中で例外が出たら止めずに不合格にする', async () => {
@@ -107,4 +108,38 @@ test('土台に pnpm check・pnpm build・形式検証の期待の表を置き�
   assert.match(readFileSync(path.join(dir, '.gitignore'), 'utf8'), /^next-env\.d\.ts$/m);
   assert.match(readFileSync(path.join(dir, '.gitignore'), 'utf8'), /^\.atemplate\/passed\/$/m);
   assert.ok(readFileSync(path.join(dir, '.atemplate', 'formal.expect.json'), 'utf8').length > 0);
+});
+
+const REPO_SKILLS = path.resolve(import.meta.dirname, '..', '..', 'skills');
+
+test('プレイブックを外すと、playbooks/ と atemplate-mode の節と原則の言及が消え、ほかの節は残る', () => {
+  const skills = mkdtempSync(path.join(tmpdir(), 'skills-'));
+  cpSync(REPO_SKILLS, skills, { recursive: true });
+  removePlaybooks(skills);
+  const mode = readFileSync(path.join(skills, 'atemplate-mode', 'SKILL.md'), 'utf8');
+  assert.equal(existsSync(path.join(skills, 'atemplate-mode', 'playbooks')), false);
+  assert.doesNotMatch(mode, /playbooks\//);
+  assert.doesNotMatch(mode, /^## プレイブック$/m);
+  assert.match(mode, /^## 原則$/m);
+  assert.match(mode, /^## 完了の前に通す検証$/m);
+  for (const name of readdirSync(skills).filter((each) => each.startsWith('principle-'))) {
+    assert.doesNotMatch(readFileSync(path.join(skills, name, 'SKILL.md'), 'utf8'), /\*\* のプレイブック|のプレイブックで/, name);
+  }
+});
+
+test('doctor を外すと、doctor は使えないと返し、ほかのサブコマンドは CLI に渡す', () => {
+  const app = mkdtempSync(path.join(tmpdir(), 'app-'));
+  mkdirSync(path.join(app, '.atemplate'));
+  mkdirSync(path.join(app, '.claude', 'skills', 'atemplate-doctor'), { recursive: true });
+  writeFileSync(path.join(app, 'package.json'), JSON.stringify({ scripts: {} }));
+  const cli = path.join(app, 'fake-cli.mjs');
+  writeFileSync(cli, 'console.log("cli", process.argv.slice(2).join(" "));\n');
+  removeDoctor(app, cli);
+  assert.equal(existsSync(path.join(app, '.claude', 'skills', 'atemplate-doctor')), false);
+  const manifest = JSON.parse(readFileSync(path.join(app, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
+  assert.equal(manifest.scripts['atemplate'], 'node .atemplate/cli.mjs');
+  const run = (...args: string[]) => spawnSync(process.execPath, ['.atemplate/cli.mjs', ...args], { cwd: app, encoding: 'utf8' });
+  assert.match(run('doctor').stdout, /使えません/);
+  assert.doesNotMatch(run('doctor').stdout, /^cli/m);
+  assert.equal(run('verify', 'two-users').stdout.trim(), 'cli verify two-users');
 });

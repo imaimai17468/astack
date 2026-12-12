@@ -390,3 +390,18 @@ sonnet では、two-tabs 以外の課題で 3 者とも全回合格しました�
 - 合否: sonnet と同じく、haiku でも atemplate と pstack のみの差は出なかった。小さいモデルでも、これらの課題は pstack の手順で解ける
 - 費用: atemplate は合格 1 回あたりの費用が約 4 分の 1 だった。sonnet の two-tabs（約 3 分の 1）と同じ傾向が、haiku では 8 課題の合計で出た
 - atemplate の効果は、合否ではなく、同じ結果に着くまでの費用に表れている。今後の測定は合否と費用の両方で判定する
+
+## doctor とプレイブックの除去実験（実行前に記録、2026-12-12）
+
+haiku の測定で、atemplate は pstack のみより合格 1 回あたりの費用が約 4 分の 1 だった。どの機能が費用の差に効いているかを、1 つずつ外して測る。
+
+| 条件 | 内容 |
+| -- | -- |
+| `atemplate` | すべての機能 |
+| `atemplate-no-doctor` | atemplate-doctor のスキルを置かない。`pnpm atemplate doctor` は「使えません」と返す。スキルの本文の doctor への言及は残す（指示はあるが道具が無い状態） |
+| `atemplate-no-playbooks` | `skills/atemplate-mode/playbooks/` と atemplate-mode の「プレイブック」の節、原則のスキルのプレイブックへの言及を消す |
+
+- doctor が出力するドキュメントの raw URL は、ルールの書き出し（`AGENTS.md` の atemplate の節）にも含まれる。doctor を外しても URL は分かるため、この実験で測るのは doctor の確認項目と出力の効果
+- 課題: haiku で atemplate が安かった 4 課題（two-tabs、reader-replay、removed-member-race、reader-complete）
+- 実行: 4 課題 × 3 条件 × 3 回（36 回）、`--model haiku`、`--budget 15`
+- 判定: 外した版の合格 1 回あたりの費用が、すべての機能の版の 1.5 倍以上、または合格数が 12 回中 2 以上少なければ、その機能に効果ありとする。どちらでもなければ「効果を確認できない」とし、削除の候補として報告する。削除するかは別に判断する
