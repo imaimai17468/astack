@@ -28,9 +28,74 @@ const CACHE = process.env.ATEMPLATE_CACHE ?? path.join(homedir(), '.cache', 'ate
 /** 雛形のアプリに置くのと同じ pstack。 */
 const PSTACK_REF = (JSON.parse(readFileSync(path.join(ROOT, 'template', 'atemplate', 'stack.json'), 'utf8')) as { pstack: { ref: string } }).pstack.ref;
 
-export type Arm = 'plain' | 'pstack' | 'atemplate';
+/**
+ * atemplate-no-doctor と atemplate-no-playbooks は、atemplate から 1 つの機能を外した版。機能ごとの効果を測る（除去実験）。
+ */
+export type Arm = 'plain' | 'pstack' | 'atemplate' | 'atemplate-no-doctor' | 'atemplate-no-playbooks' | 'atemplate-no-upgrade';
 
-const ENTRY: Record<Arm, string> = { plain: '', pstack: '/poteto-mode ', atemplate: '/atemplate-mode ' };
+const ENTRY: Record<Arm, string> = {
+  plain: '',
+  pstack: '/poteto-mode ',
+  atemplate: '/atemplate-mode ',
+  'atemplate-no-doctor': '/atemplate-mode ',
+  'atemplate-no-playbooks': '/atemplate-mode ',
+  'atemplate-no-upgrade': '/atemplate-mode ',
+};
+
+const isAtemplate = (arm: Arm): boolean => arm.startsWith('atemplate');
+
+/**
+ * CLI のサブコマンドを 1 つ使えなくする。そのサブコマンドは何もせずに使えないと返し、ほかはそのまま CLI に渡す。
+ */
+export function disableCommand(app: string, command: string, cli: string): void {
+  writeFileSync(
+    path.join(app, '.atemplate', 'cli.mjs'),
+    [
+      "import { spawnSync } from 'node:child_process';",
+      `if (process.argv[2] === ${JSON.stringify(command)}) {`,
+      `  console.log(${JSON.stringify(`atemplate ${command} はこのアプリでは使えません。`)});`,
+      '  process.exit(0);',
+      '}',
+      `process.exit(spawnSync(process.execPath, [${JSON.stringify(cli)}, ...process.argv.slice(2)], { stdio: 'inherit' }).status ?? 1);`,
+      '',
+    ].join('\n'),
+  );
+  setScript(app, 'atemplate', 'node .atemplate/cli.mjs');
+}
+
+/**
+ * doctor を外す。atemplate-doctor のスキルを置かず、`pnpm atemplate doctor` は何も確かめずに使えないと返す。
+ * スキルの本文の doctor への言及は残す（指示はあるが道具が無い状態）。
+ */
+export function removeDoctor(app: string, cli: string): void {
+  rmSync(path.join(app, '.claude', 'skills', 'atemplate-doctor'), { recursive: true, force: true });
+  disableCommand(app, 'doctor', cli);
+}
+
+/**
+ * プレイブックを外す。playbooks/ を消し、atemplate-mode の「プレイブック」の節と、原則のスキルのプレイブックへの言及を消す。
+ */
+export function removePlaybooks(skills: string): void {
+  rmSync(path.join(skills, 'atemplate-mode', 'playbooks'), { recursive: true, force: true });
+  const mode = path.join(skills, 'atemplate-mode', 'SKILL.md');
+  writeFileSync(mode, readFileSync(mode, 'utf8').replace(/\n## プレイブック\n[\s\S]*?(?=\n## )/, '\n'));
+  for (const name of readdirSync(skills)) {
+    const file = path.join(skills, name, 'SKILL.md');
+    if (!name.startsWith('principle-') || !existsSync(file)) continue;
+    const text = readFileSync(file, 'utf8')
+      .replace(/（\*\*[^*]+\*\* のプレイブック）/g, '')
+      .split('\n')
+      .filter((line) => !/のプレイブックで/.test(line))
+      .join('\n');
+    writeFileSync(file, text);
+  }
+}
+
+export function setScript(app: string, name: string, command: string): void {
+  const manifest = JSON.parse(readFileSync(path.join(app, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
+  manifest.scripts[name] = command;
+  writeFileSync(path.join(app, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+}
 
 function sh(command: string, args: readonly string[], cwd: string): string {
   return execFileSync(command, [...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
@@ -79,7 +144,7 @@ export function settleBase(dir: string): void {
   cpSync(path.join(ROOT, 'formal', 'app', 'next-project-todo.expect.json'), path.join(dir, '.atemplate', 'formal.expect.json'));
 }
 
-function pstackSkills(): string {
+export function pstackSkills(): string {
   const dir = path.join(CACHE, 'pstack', PSTACK_REF);
   if (!existsSync(path.join(dir, 'skills'))) {
     mkdirSync(dir, { recursive: true });
@@ -89,7 +154,7 @@ function pstackSkills(): string {
   return path.join(dir, 'skills');
 }
 
-function copySkills(from: string, to: string): void {
+export function copySkills(from: string, to: string): void {
   for (const name of readdirSync(from)) {
     if (existsSync(path.join(from, name, 'SKILL.md'))) cpSync(path.join(from, name), path.join(to, name), { recursive: true });
   }
@@ -108,14 +173,15 @@ export async function workspace(arm: Arm, guidance: string = ROOT): Promise<stri
     mkdirSync(skills, { recursive: true });
     copySkills(pstackSkills(), skills);
   }
-  if (arm === 'atemplate') {
+  if (isAtemplate(arm)) {
     copySkills(path.join(guidance, 'skills'), skills);
     cpSync(path.join(guidance, 'template', 'atemplate', 'rules'), path.join(app, 'atemplate', 'rules'), { recursive: true });
-    const manifest = JSON.parse(readFileSync(path.join(app, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
-    manifest.scripts['atemplate'] = `node ${path.join(ROOT, 'packages', 'cli', 'src', 'cli.ts')}`;
-    writeFileSync(path.join(app, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+    const cli = path.join(ROOT, 'packages', 'cli', 'src', 'cli.ts');
+    setScript(app, 'atemplate', `node ${cli}`);
     const ref = JSON.parse(readFileSync(path.join(app, '.atemplate', 'config.json'), 'utf8')) as { reactiveStateRef: string };
     writeRules(app, `https://raw.githubusercontent.com/arkorlab/reactive-state/${ref.reactiveStateRef}/docs/`, false);
+    if (arm === 'atemplate-no-doctor') removeDoctor(app, cli);
+    if (arm === 'atemplate-no-playbooks') removePlaybooks(skills);
   }
   git(app, 'add', '-A');
   git(app, 'commit', '-q', '--allow-empty', '-m', 'setup');
@@ -415,7 +481,7 @@ export interface Outcome {
   readonly peeked?: readonly string[];
 }
 
-function runAgent(app: string, prompt: string, model: string, out: string): Outcome['agent'] {
+export function runAgent(app: string, prompt: string, model: string, out: string): Outcome['agent'] {
   const started = Date.now();
   const result = spawnSync('claude', ['-p', prompt, '--setting-sources', 'project', '--permission-mode', 'bypassPermissions', '--model', model, '--output-format', 'json'], {
     cwd: app,
