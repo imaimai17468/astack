@@ -420,3 +420,18 @@ haiku の測定で、atemplate は pstack のみより合格 1 回あたりの�
 - 条件: `atemplate`（すべての機能）と `atemplate-no-upgrade`（`pnpm atemplate upgrade` は「使えません」と返す。ほかは同じ）
 - 実行: 2 条件 × 3 回（6 回）、`--model haiku`、`--budget 5`
 - 判定: 合格数が 3 回中 2 以上少ない、または合格 1 回あたりの費用が 1.5 倍以上なら、upgrade に効果ありとする。どちらでもなければ「効果を確認できない」とし、削除の候補として報告する
+
+### upgrade の 1 巡目の中断（2026-12-12）
+
+2 回で中断した。atemplate は合格、atemplate-no-upgrade は不合格（何も変更せずに終了）。
+
+- 中断の理由: atemplate-no-upgrade のエージェントは、「atemplate upgrade はこのアプリでは使えません」と返す差し替えを意図的なガードと受け取り、迂回せずに判断を求めて終了した。作業コピーでは atemplate のリポジトリの CLI で試しに上げて正しい結果を確かめており、手で上げる力が無かったわけではない。準備のコミット（setup）も git の履歴に見えていた
+- この作り方では「手で上げられるか」ではなく「止められた道具にどう振る舞うか」を測ることになるため、結果を判定に使わない
+- doctor の除去実験の不合格 1 回も同じ原因（「使えません」を受けて、atemplate-mode の「doctor が通らなければ中断する」に従った）
+
+### upgrade の 2 巡目（実行前に記録）
+
+- atemplate-no-upgrade を、upgrade の無い atemplate にする。アプリの CLI（`atemplate/vendor/`、git の管理対象外）から upgrade の定義を消し、`atemplate upgrade` は CLI の通常の「知らないコマンド」になる。プレイブック upgrade の 3 番目を、管理ファイルを手で新しいテンプレートに合わせる手順に置き換え、原則のスキルの言及も手順に置き換える
+- 準備のコミットを作らない。スキルは `.claude/skills/.gitignore` で追跡から外す
+- 起点の雛形は pstack のスキルを置かないため、両条件とも pstack と atemplate のスキルを置く（1 巡目は atemplate のスキルだけだった）
+- 実行、判定、費用の上限は 1 巡目と同じ（2 条件 × 3 回、haiku、`--budget 5`）

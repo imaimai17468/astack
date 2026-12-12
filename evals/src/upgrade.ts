@@ -9,7 +9,9 @@
  * - 採点: 正解は atemplate upgrade と同じ 3-way マージの結果。管理ファイルごとに空行を除いた行の並びを比べる。
  *   package.json の scripts・dependencies・devDependencies、atemplate/manifest.json の atemplateRef、
  *   利用者のファイル（src/ の追加）が残っていること、衝突の印が無いことも確かめる。
- * - atemplate-no-upgrade は `pnpm atemplate upgrade` を使えなくした版。ほかは同じ。
+ * - atemplate-no-upgrade は upgrade の無い atemplate。アプリの CLI（atemplate/vendor/、git の管理対象外）から upgrade の
+ *   定義を消し、スキルの upgrade コマンドへの言及を、管理ファイルを手で更新する手順に置き換える。
+ *   「使えません」と返す差し替えにすると、エージェントは意図的なガードと受け取って止まるため（1 巡目）、コマンド自体を無くす。
  */
 import { execFileSync } from 'node:child_process';
 import { constants, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -19,7 +21,7 @@ import { parseArgs } from 'node:util';
 
 import { upgrade } from '@atemplate/cli';
 
-import { copySkills, disableCommand, overBudget, peeks, runAgent, stats, table, type Arm, type Outcome } from './run.ts';
+import { copySkills, overBudget, pstackSkills, peeks, runAgent, stats, table, type Arm, type Outcome } from './run.ts';
 import type { Grade } from './tasks.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
@@ -124,14 +126,34 @@ export function grade(app: string, answer: string, to: string): Grade {
 
 const PROMPT = (to: string) => `このアプリの atemplate を ${to}（GitHub の imaimai17468/atemplate）に上げてください。`;
 
+/** 手で上げる手順。upgrade の無い atemplate のプレイブックの 3 番目。 */
+const MANUAL_STEP =
+  '3. 上げる先の atemplate の `template/` を取得し、`atemplate/managed.json` に記載の管理ファイルと package.json の雛形のキーを新しいテンプレートに合わせます。アプリで直した箇所は残します。`atemplate/stack.json` の `atemplate.ref` と `atemplate/manifest.json` の `atemplateRef` を上げる先にします。';
+
+/** upgrade を消す。アプリの CLI の定義と、スキルの upgrade コマンドへの言及。 */
+export function removeUpgrade(app: string, skills: string): void {
+  const commands = path.join(app, 'atemplate', 'vendor', 'atemplate', 'cli', 'src', 'commands.ts');
+  const text = readFileSync(commands, 'utf8');
+  const removed = text.replace(/\n  upgrade: \{[\s\S]*?\n  \},\n/, '\n');
+  if (removed === text) throw new Error(`${commands} に upgrade の定義が無い`);
+  writeFileSync(commands, removed);
+  const playbook = path.join(skills, 'atemplate-mode', 'playbooks', 'upgrade.md');
+  writeFileSync(playbook, readFileSync(playbook, 'utf8').replace(/^3\. `pnpm atemplate upgrade[^\n]*$/m, MANUAL_STEP));
+  const principle = path.join(skills, 'principle-never-edit-generated', 'SKILL.md');
+  writeFileSync(principle, readFileSync(principle, 'utf8').replace('| `pnpm atemplate upgrade` |', '| 新しいテンプレートに合わせて手で更新 |'));
+}
+
 async function workspace(arm: Arm): Promise<string> {
   const app = path.join(mkdtempSync(path.join(tmpdir(), 'dev-')), 'todo-app');
   cpSync(await baseApp(), app, { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE });
-  copySkills(path.join(ROOT, 'skills'), path.join(app, '.claude', 'skills'));
-  if (arm === 'atemplate-no-upgrade') disableCommand(app, 'upgrade', 'atemplate/vendor/atemplate/cli/src/cli.ts');
-  // 評価の準備の跡を残さない。利用者のコミットの上に、準備を 1 つのコミットとして積む。
-  git(app, 'add', '-A');
-  git(app, 'commit', '-q', '--allow-empty', '-m', 'setup');
+  const skills = path.join(app, '.claude', 'skills');
+  mkdirSync(skills, { recursive: true });
+  // 起点の雛形は pstack のスキルを置かないため、今の sync と同じく pstack と atemplate のスキルを置き、.gitignore で追跡から外す。
+  copySkills(pstackSkills(), skills);
+  copySkills(path.join(ROOT, 'skills'), skills);
+  writeFileSync(path.join(skills, '.gitignore'), '*\n');
+  if (arm === 'atemplate-no-upgrade') removeUpgrade(app, skills);
+  // CLI は atemplate/vendor/（追跡されない）にある。準備のコミットは作らない。
   return app;
 }
 

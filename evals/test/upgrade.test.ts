@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -45,4 +45,27 @@ test('upgrade の採点: 内容の違い、衝突の印、古い ref、消えた
   cpSync(answer, pkg, { recursive: true });
   writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ scripts: {} }));
   failing('package.json', pkg);
+});
+
+test('upgrade を消すと、CLI の定義とスキルの upgrade コマンドへの言及が無くなる', async () => {
+  const { removeUpgrade } = await import('../src/upgrade.ts');
+  const root = mkdtempSync(path.join(tmpdir(), 'rm-'));
+  const src = path.join(root, 'atemplate', 'vendor', 'atemplate', 'cli', 'src');
+  const skills = path.join(root, 'skills');
+  mkdirSync(src, { recursive: true });
+  cpSync(path.resolve(import.meta.dirname, '..', '..', 'skills'), skills, { recursive: true });
+  writeFileSync(path.join(src, 'commands.ts'), "export const COMMANDS = {\n  rules: {\n    run() {},\n  },\n  upgrade: {\n    summary: 'x',\n    async run() {\n      return 0;\n    },\n  },\n  quick: {\n    run() {},\n  },\n};\n");
+  removeUpgrade(root, skills);
+  const commands = readFileSync(path.join(src, 'commands.ts'), 'utf8');
+  assert.doesNotMatch(commands, /upgrade/);
+  assert.match(commands, /rules: \{/);
+  assert.match(commands, /quick: \{/);
+  const grep = (dir: string): string[] => {
+    return readdirSync(dir).flatMap((name) => {
+      const full = path.join(dir, name);
+      return statSync(full).isDirectory() ? grep(full) : /atemplate upgrade/.test(readFileSync(full, 'utf8')) ? [full] : [];
+    });
+  };
+  assert.deepEqual(grep(skills), []);
+  assert.throws(() => removeUpgrade(root, skills), /upgrade の定義が無い/);
 });
