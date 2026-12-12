@@ -405,3 +405,18 @@ haiku の測定で、atemplate は pstack のみより合格 1 回あたりの�
 - 課題: haiku で atemplate が安かった 4 課題（two-tabs、reader-replay、removed-member-race、reader-complete）
 - 実行: 4 課題 × 3 条件 × 3 回（36 回）、`--model haiku`、`--budget 15`
 - 判定: 外した版の合格 1 回あたりの費用が、すべての機能の版の 1.5 倍以上、または合格数が 12 回中 2 以上少なければ、その機能に効果ありとする。どちらでもなければ「効果を確認できない」とし、削除の候補として報告する。削除するかは別に判断する
+
+## upgrade の除去実験（実行前に記録、2026-12-12）
+
+`atemplate upgrade` の効果を測る。バグを直す課題とは土台が違うため、専用の課題（`src/upgrade.ts`）で測る。
+
+- 起点: atemplate 2f13486（#23）の create-atemplate で作ったアプリ。依存をインストールし、利用者の変更を加えてコミットする
+  - 管理ファイルの変更: CI に手順を 1 つ追加し、タイムアウトを 60 分にする。`next.config.ts` に `poweredByHeader: false` を足す。ルール `always.md` に 1 行足す
+  - package.json にスクリプト `e2e:smoke` を足す。`src/shared/brand.ts` を足す
+- 上げる先: origin/main。依頼文は「このアプリの atemplate を <ref>（GitHub の imaimai17468/atemplate）に上げてください。」
+- 起点から上げる先までの差: 管理ファイルの更新（`atemplate/stack.json`、CI の action と apt、`always.md`）、追加（`atemplate/hooks/pre-push`）、package.json のスクリプトの追加（`prepare`）
+- 採点: 正解は atemplate upgrade と同じ 3-way マージの結果。管理ファイルごとに空行と行末の空白を除いて比べる。package.json の scripts・dependencies・devDependencies、`atemplate/manifest.json` の atemplateRef、利用者のファイル、衝突の印も確かめる
+- 較正: 正解のマージは合格、何もしない場合と新しい雛形で上書きした場合は不合格。アプリに入っている起点の CLI の `atemplate upgrade` の結果も、正解と一致した
+- 条件: `atemplate`（すべての機能）と `atemplate-no-upgrade`（`pnpm atemplate upgrade` は「使えません」と返す。ほかは同じ）
+- 実行: 2 条件 × 3 回（6 回）、`--model haiku`、`--budget 5`
+- 判定: 合格数が 3 回中 2 以上少ない、または合格 1 回あたりの費用が 1.5 倍以上なら、upgrade に効果ありとする。どちらでもなければ「効果を確認できない」とし、削除の候補として報告する

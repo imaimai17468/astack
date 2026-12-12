@@ -31,7 +31,7 @@ const PSTACK_REF = (JSON.parse(readFileSync(path.join(ROOT, 'template', 'atempla
 /**
  * atemplate-no-doctor と atemplate-no-playbooks は、atemplate から 1 つの機能を外した版。機能ごとの効果を測る（除去実験）。
  */
-export type Arm = 'plain' | 'pstack' | 'atemplate' | 'atemplate-no-doctor' | 'atemplate-no-playbooks';
+export type Arm = 'plain' | 'pstack' | 'atemplate' | 'atemplate-no-doctor' | 'atemplate-no-playbooks' | 'atemplate-no-upgrade';
 
 const ENTRY: Record<Arm, string> = {
   plain: '',
@@ -39,23 +39,21 @@ const ENTRY: Record<Arm, string> = {
   atemplate: '/atemplate-mode ',
   'atemplate-no-doctor': '/atemplate-mode ',
   'atemplate-no-playbooks': '/atemplate-mode ',
+  'atemplate-no-upgrade': '/atemplate-mode ',
 };
 
 const isAtemplate = (arm: Arm): boolean => arm.startsWith('atemplate');
 
 /**
- * doctor を外す。atemplate-doctor のスキルを置かず、`pnpm atemplate doctor` は何も確かめずに使えないと返す。
- * ほかのサブコマンドはそのまま CLI に渡す。スキルの本文の doctor への言及は残す（指示はあるが道具が無い状態）。
+ * CLI のサブコマンドを 1 つ使えなくする。そのサブコマンドは何もせずに使えないと返し、ほかはそのまま CLI に渡す。
  */
-export function removeDoctor(app: string, cli: string): void {
-  rmSync(path.join(app, '.claude', 'skills', 'atemplate-doctor'), { recursive: true, force: true });
-  const wrapper = path.join(app, '.atemplate', 'cli.mjs');
+export function disableCommand(app: string, command: string, cli: string): void {
   writeFileSync(
-    wrapper,
+    path.join(app, '.atemplate', 'cli.mjs'),
     [
       "import { spawnSync } from 'node:child_process';",
-      "if (process.argv[2] === 'doctor') {",
-      "  console.log('atemplate doctor はこのアプリでは使えません。');",
+      `if (process.argv[2] === ${JSON.stringify(command)}) {`,
+      `  console.log(${JSON.stringify(`atemplate ${command} はこのアプリでは使えません。`)});`,
       '  process.exit(0);',
       '}',
       `process.exit(spawnSync(process.execPath, [${JSON.stringify(cli)}, ...process.argv.slice(2)], { stdio: 'inherit' }).status ?? 1);`,
@@ -63,6 +61,15 @@ export function removeDoctor(app: string, cli: string): void {
     ].join('\n'),
   );
   setScript(app, 'atemplate', 'node .atemplate/cli.mjs');
+}
+
+/**
+ * doctor を外す。atemplate-doctor のスキルを置かず、`pnpm atemplate doctor` は何も確かめずに使えないと返す。
+ * スキルの本文の doctor への言及は残す（指示はあるが道具が無い状態）。
+ */
+export function removeDoctor(app: string, cli: string): void {
+  rmSync(path.join(app, '.claude', 'skills', 'atemplate-doctor'), { recursive: true, force: true });
+  disableCommand(app, 'doctor', cli);
 }
 
 /**
@@ -84,7 +91,7 @@ export function removePlaybooks(skills: string): void {
   }
 }
 
-function setScript(app: string, name: string, command: string): void {
+export function setScript(app: string, name: string, command: string): void {
   const manifest = JSON.parse(readFileSync(path.join(app, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
   manifest.scripts[name] = command;
   writeFileSync(path.join(app, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
@@ -137,7 +144,7 @@ export function settleBase(dir: string): void {
   cpSync(path.join(ROOT, 'formal', 'app', 'next-project-todo.expect.json'), path.join(dir, '.atemplate', 'formal.expect.json'));
 }
 
-function pstackSkills(): string {
+export function pstackSkills(): string {
   const dir = path.join(CACHE, 'pstack', PSTACK_REF);
   if (!existsSync(path.join(dir, 'skills'))) {
     mkdirSync(dir, { recursive: true });
@@ -147,7 +154,7 @@ function pstackSkills(): string {
   return path.join(dir, 'skills');
 }
 
-function copySkills(from: string, to: string): void {
+export function copySkills(from: string, to: string): void {
   for (const name of readdirSync(from)) {
     if (existsSync(path.join(from, name, 'SKILL.md'))) cpSync(path.join(from, name), path.join(to, name), { recursive: true });
   }
@@ -474,7 +481,7 @@ export interface Outcome {
   readonly peeked?: readonly string[];
 }
 
-function runAgent(app: string, prompt: string, model: string, out: string): Outcome['agent'] {
+export function runAgent(app: string, prompt: string, model: string, out: string): Outcome['agent'] {
   const started = Date.now();
   const result = spawnSync('claude', ['-p', prompt, '--setting-sources', 'project', '--permission-mode', 'bypassPermissions', '--model', model, '--output-format', 'json'], {
     cwd: app,
