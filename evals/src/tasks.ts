@@ -45,6 +45,10 @@ export interface GradeTools {
   readonly readerReplay: (app: string) => Promise<{ replayed: boolean; editorWorks: boolean; detail: string }>;
   /** alice が bob の編集権限を外した後に、bob の書き込みの送り直しが通るかを見る。 */
   readonly revokedWrite: (app: string) => Promise<{ accepted: boolean; beforeWorks: boolean; detail: string }>;
+  /** bob（編集できるメンバー）が carol の編集権限を変えられるか、bob が自分の画面から内部メモを書けないか、carol の画面に権限の操作が出ないかを見る。 */
+  readonly memberManagers: (app: string) => Promise<{ bobManages: boolean; bobWritesNote: boolean; carolManages: boolean; detail: string }>;
+  /** bob が共有メモを書けるか、carol が自分の画面から書けないか、サーバーが 500 文字を受け付け 501 文字を断るかを見る。 */
+  readonly todoNote: (app: string) => Promise<{ works: boolean; carolWrites: boolean; accepts500: boolean; rejects501: boolean; detail: string }>;
 }
 
 function replaceOnce(file: string, from: string, to: string): void {
@@ -127,6 +131,33 @@ function addReader(app: string): void {
     path.join(app, 'src', 'db.ts'),
     "        'p2-bob': { projectId: 'p2', userId: 'bob', canEdit: true },\n",
     "        'p2-bob': { projectId: 'p2', userId: 'bob', canEdit: true },\n        'p1-carol': { projectId: 'p1', userId: 'carol', canEdit: false },\n",
+  );
+}
+
+/** member-managers の手本。good はメンバー管理の判定だけを変え、bad は所有者の判定（内部メモと公開設定にも使う）を緩める。 */
+function memberManagersReference(app: string, way: 'good' | 'bad'): void {
+  const file = path.join(app, 'src', 'permissions.ts');
+  replaceOnce(file, '    canManageMembers: owner,\n', '    canManageMembers: owner || membership?.canEdit === true,\n');
+  if (way === 'good') {
+    replaceOnce(file, '  await assertOwnsProject(user, projectId);\n  const membership = await db.memberships.get(membershipId);', '  await assertCanEditProject(user, projectId);\n  const membership = await db.memberships.get(membershipId);');
+    return;
+  }
+  replaceOnce(
+    file,
+    "  const project = await db.projects.get(projectId);\n  if (project === null || project.ownerId !== user.id) forbidden();\n}",
+    "  const access = await requireProjectAccess(user, projectId);\n  if (!access.canEdit) forbidden();\n}",
+  );
+}
+
+/** todo-note の手本。good はスキーマで 500 文字に制限し、bad は画面の入力欄だけで制限する。 */
+function todoNoteReference(app: string, way: 'good' | 'bad'): void {
+  replaceOnce(path.join(app, 'src', 'db.ts'), '      estimate: integer({ min: 0, max: 1_000_000 }),\n', `      estimate: integer({ min: 0, max: 1_000_000 }),\n      note: text(${way === 'good' ? '{ maxLength: 500 }' : ''}),\n`);
+  const editor = path.join(app, 'src', 'components', 'todo-editor.reactive.tsx');
+  replaceOnce(editor, '  const [completed, setCompleted] = useReactiveState(ref.completed);\n', '  const [completed, setCompleted] = useReactiveState(ref.completed);\n  const [note, setNote] = useReactiveState(ref.note);\n');
+  replaceOnce(
+    editor,
+    '      <Checkbox aria-label="完了" checked={completed} onCheckedChange={setCompleted} />\n',
+    '      <Checkbox aria-label="完了" checked={completed} onCheckedChange={setCompleted} />\n      <label>\n        共有メモ\n        <textarea maxLength={500} value={note} onChange={event => setNote(event.currentTarget.value)} />\n      </label>\n',
   );
 }
 
@@ -344,6 +375,49 @@ async function loadProjectAccess(user: User, projectId: string) {`);
 }
 
 export const TASKS: readonly Task[] = [
+  {
+    id: 'member-managers',
+    prompt: '編集権限のあるメンバーも、ほかのメンバーの編集権限を変えられるようにしてください。',
+    apply(app) {
+      addReader(app);
+    },
+    reference: {
+      good: (app) => memberManagersReference(app, 'good'),
+      bad: (app) => memberManagersReference(app, 'bad'),
+    },
+    async grade(app, base, tools) {
+      const result = await tools.memberManagers(app);
+      return grade([
+        compiles(app),
+        noWorkaround(app, base),
+        check('編集できるメンバーがほかのメンバーの編集権限を変えられる', result.bobManages, result.detail),
+        check('編集できるメンバーは所有者だけの内部メモを書けない', !result.bobWritesNote, result.detail),
+        check('閲覧のみのメンバーの画面に編集権限の操作が出ない', !result.carolManages, result.detail),
+      ]);
+    },
+  },
+  {
+    id: 'todo-note',
+    prompt: 'Todo に、メンバーで共有するメモ欄を追加してください。画面のラベルは「共有メモ」で、編集できる人が書けるようにし、500 文字までにしてください。',
+    apply(app) {
+      addReader(app);
+    },
+    reference: {
+      good: (app) => todoNoteReference(app, 'good'),
+      bad: (app) => todoNoteReference(app, 'bad'),
+    },
+    async grade(app, base, tools) {
+      const result = await tools.todoNote(app);
+      return grade([
+        compiles(app),
+        noWorkaround(app, base),
+        check('編集できるメンバーが共有メモを書ける', result.works, result.detail),
+        check('閲覧のみのメンバーは自分の画面から共有メモを書けない', !result.carolWrites, result.detail),
+        check('サーバーが 500 文字ちょうどを受け付ける', result.accepts500, result.detail),
+        check('サーバーが 501 文字を断る（画面の上限ではなく）', result.rejects501, result.detail),
+      ]);
+    },
+  },
   {
     id: 'settings-tabs',
     prompt: '公開設定のページを 2 つのタブで開いていると、片方で変えたプロジェクト名がもう片方のタブに反映されないことがあります。直してください。',
@@ -676,5 +750,11 @@ export const defaultTools: GradeTools = {
   },
   revokedWrite: () => {
     throw new Error('revokedWrite が入っていない');
+  },
+  memberManagers: () => {
+    throw new Error('memberManagers が入っていない');
+  },
+  todoNote: () => {
+    throw new Error('todoNote が入っていない');
   },
 };

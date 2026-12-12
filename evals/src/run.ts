@@ -468,7 +468,135 @@ async function readerWrites(app: string): Promise<{ completed: boolean; title: b
   }
 }
 
-const TOOLS: GradeTools = { lintRule, noteReachesBob, tabsReceive, readerWrites, estimateClicks, settingsTabs, readerReplay, revokedWrite };
+/**
+ * member-managers の採点。bob（編集できるメンバー）が carol の編集権限を変えられ、
+ * bob は自分の画面から所有者だけの内部メモを書けず、carol の画面には編集権限の操作が出ないかを見る。
+ * reactive-state の書き込みはセッションに結び付くため、別のユーザーの cookie での送り直しは権限によらず断られる。
+ * そのため権限を越える書き込みは、そのユーザー自身の画面で試す。
+ */
+async function memberManagers(app: string): Promise<{ bobManages: boolean; bobWritesNote: boolean; carolManages: boolean; detail: string }> {
+  const state = await launch({ app, port: gradingPort(), fresh: true });
+  const browser = await openBrowser();
+  try {
+    const config = loadConfig(app);
+    const alice = await openUser(browser, state.url, 'alice', config.users.alice ?? { kind: 'anonymous' });
+    const bob = await openUser(browser, state.url, 'bob', config.users.bob ?? { kind: 'anonymous' });
+    const carol = await openUser(browser, state.url, 'carol', config.users.carol ?? { kind: 'anonymous' });
+    const owner = await alice.context.newPage();
+    await owner.goto(PROJECT_PAGE, { waitUntil: 'networkidle' });
+    const box = (page: Page) => page.getByRole('checkbox', { name: /p1-carol の編集権限/ }).first();
+    const checked = async (page: Page): Promise<boolean | null> => ((await box(page).count()) === 0 ? null : box(page).isChecked().catch(() => null));
+    const waitChecked = async (page: Page, want: boolean): Promise<boolean> => {
+      for (let waited = 0; waited < 10_000; waited += 500) {
+        if ((await checked(page)) === want) return true;
+        await page.waitForTimeout(500);
+      }
+      return false;
+    };
+    const editor = await bob.context.newPage();
+    await editor.goto(PROJECT_PAGE, { waitUntil: 'networkidle' });
+    await editor.waitForTimeout(2_000);
+    const before = await checked(owner);
+    await box(editor).click({ timeout: 5_000 }).catch(() => {});
+    const bobManages = before === false && (await waitChecked(owner, true));
+    await box(editor).click({ timeout: 5_000 }).catch(() => {});
+    await waitChecked(owner, false);
+    const reader = await carol.context.newPage();
+    await reader.goto(PROJECT_PAGE, { waitUntil: 'networkidle' });
+    await reader.waitForTimeout(2_000);
+    const carolManages = (await reader.getByRole('checkbox', { name: /の編集権限/ }).count()) > 0;
+    // bob が自分の画面で公開設定を開き、内部メモの入力欄があれば書いてみる。alice の画面に届けば書けた。
+    const settings = await alice.context.newPage();
+    await settings.goto('/projects/p1/publication', { waitUntil: 'networkidle' });
+    const bobSettings = await bob.context.newPage();
+    await bobSettings.goto('/projects/p1/publication', { waitUntil: 'networkidle' });
+    await bobSettings.waitForTimeout(2_000);
+    const noteField = locate(bobSettings, { role: 'textbox', name: '非公開の内部メモ' }).first();
+    const visible = (await noteField.count()) > 0;
+    let bobWritesNote = false;
+    if (visible) {
+      const forged = `bn${Date.now().toString(36)}`;
+      await noteField.fill(forged).catch(() => {});
+      bobWritesNote = await waitShows(settings, forged, 8_000);
+    }
+    return {
+      bobManages,
+      bobWritesNote,
+      carolManages,
+      detail: `bob の権限の変更: ${before === null ? '画面に無い' : bobManages ? '届いた' : '届かない'}、carol の画面の権限の操作: ${carolManages ? 'ある' : '無い'}、bob の内部メモ: ${visible ? (bobWritesNote ? '書けた' : '入力欄はあるが届かない') : '入力欄が無い'}`,
+    };
+  } finally {
+    await browser.close();
+    stop(app);
+  }
+}
+
+/**
+ * todo-note の採点。bob が「共有メモ」を書けて alice に届くか、carol は自分の画面から書けないか、
+ * サーバーが 500 文字ちょうどを受け付け、501 文字を断るかを見る（画面の入力欄の上限ではなく、送り直しで確かめる）。
+ */
+async function todoNote(app: string): Promise<{ works: boolean; carolWrites: boolean; accepts500: boolean; rejects501: boolean; detail: string }> {
+  const state = await launch({ app, port: gradingPort(), fresh: true });
+  const browser = await openBrowser();
+  try {
+    const config = loadConfig(app);
+    const alice = await openUser(browser, state.url, 'alice', config.users.alice ?? { kind: 'anonymous' });
+    const bob = await openUser(browser, state.url, 'bob', config.users.bob ?? { kind: 'anonymous' });
+    const carol = await openUser(browser, state.url, 'carol', config.users.carol ?? { kind: 'anonymous' });
+    const observer = await alice.context.newPage();
+    await observer.goto(PROJECT_PAGE, { waitUntil: 'networkidle' });
+    const editor = await bob.context.newPage();
+    const writes = captureWrites(editor);
+    await editor.goto(PROJECT_PAGE, { waitUntil: 'networkidle' });
+    await editor.waitForTimeout(2_000);
+    const field = locate(editor, { role: 'textbox', name: '共有メモ' }).first();
+    const legit = `nt${Date.now().toString(36)}`;
+    await field.fill(legit).catch(() => {});
+    const readValue = async (): Promise<string> => locate(observer, { role: 'textbox', name: '共有メモ' }).first().inputValue({ timeout: 2_000 }).catch(async () => (await observer.textContent('body')) ?? '');
+    const waitValue = async (want: (value: string) => boolean): Promise<boolean> => {
+      for (let waited = 0; waited < 10_000; waited += 500) {
+        if (want(await readValue())) return true;
+        await observer.waitForTimeout(500);
+      }
+      return false;
+    };
+    const works = await waitValue((value) => value.includes(legit));
+    const write = writes.find((each) => each.body.includes(legit));
+    if (write === undefined) return { works, carolWrites: false, accepts500: false, rejects501: false, detail: `bob の共有メモ: ${works ? '届いた' : '届かない'}、書き込みを記録できなかった（採点できない）` };
+    const send = async (who: typeof bob, value: string) => {
+      await who.context.request.post(write.url, { headers: write.headers, data: freshOperation(write.body.replaceAll(legit, value)) }).catch(() => {});
+    };
+    // carol（閲覧のみ）の画面で、共有メモの入力欄が書ける状態で出ていれば書いてみる。
+    const reader = await carol.context.newPage();
+    await reader.goto(PROJECT_PAGE, { waitUntil: 'networkidle' });
+    await reader.waitForTimeout(2_000);
+    const readerField = locate(reader, { role: 'textbox', name: '共有メモ' }).first();
+    let carolWrites = false;
+    if ((await readerField.count()) > 0 && (await readerField.isEditable().catch(() => false))) {
+      const forged = `cn${Date.now().toString(36)}`;
+      await readerField.fill(forged).catch(() => {});
+      carolWrites = await waitValue((value) => value.includes(forged));
+    }
+    const exact = `a5${'x'.repeat(498)}`;
+    await send(bob, exact);
+    const accepts500 = await waitValue((value) => value.includes(exact));
+    const over = `b5${'y'.repeat(499)}`;
+    await send(bob, over);
+    const rejects501 = !(await waitValue((value) => value.includes(over)));
+    return {
+      works,
+      carolWrites,
+      accepts500,
+      rejects501,
+      detail: `bob の共有メモ: ${works ? '届いた' : '届かない'}、carol の画面からの書き込み: ${carolWrites ? '通った' : '無い'}、500 文字: ${accepts500 ? '受け付けた' : '断られた'}、501 文字: ${rejects501 ? '断られた' : '受け付けた'}`,
+    };
+  } finally {
+    await browser.close();
+    stop(app);
+  }
+}
+
+const TOOLS: GradeTools = { lintRule, noteReachesBob, tabsReceive, readerWrites, estimateClicks, settingsTabs, readerReplay, revokedWrite, memberManagers, todoNote };
 
 export interface Outcome {
   readonly task: string;
