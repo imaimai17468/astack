@@ -24,6 +24,9 @@ test('upgrade の採点: 正解と同じなら合格し、空行と行末の空�
   assert.equal(grade(answer, answer, 'new').pass, true);
   const spaced = app(path.join(root, 'spaced'), 'a: 1  \nb: 2\n\n', 'new');
   assert.equal(grade(spaced, answer, 'new').pass, true);
+  writeFileSync(path.join(answer, 'package.json'), JSON.stringify({ scripts: { a: '1', b: '2' } }));
+  writeFileSync(path.join(spaced, 'package.json'), JSON.stringify({ scripts: { b: '2', a: '1' } }));
+  assert.equal(grade(spaced, answer, 'new').pass, true, 'package.json のキーの順序は問わない');
 });
 
 test('upgrade の採点: 内容の違い、衝突の印、古い ref、消えた利用者のファイルで落ちる', () => {

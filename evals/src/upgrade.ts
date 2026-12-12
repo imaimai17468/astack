@@ -116,7 +116,9 @@ export function grade(app: string, answer: string, to: string): Grade {
   checks.push({ name: '管理ファイルが新しい雛形と利用者の変更を合わせた内容', ok: wrong.length === 0, detail: wrong.join(', ') });
   checks.push({ name: '衝突の印が残っていない', ok: markers.length === 0, detail: markers.join(', ') });
   const pkg = (dir: string) => JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')) as Record<string, Record<string, string> | undefined>;
-  const sections = ['scripts', 'dependencies', 'devDependencies'].filter((section) => JSON.stringify(pkg(app)[section]) !== JSON.stringify(pkg(answer)[section]));
+  // キーの順序には意味が無いため、並べ替えて比べる。
+  const sorted = (value: Record<string, string> | undefined) => JSON.stringify(Object.entries(value ?? {}).sort(([a], [b]) => a.localeCompare(b)));
+  const sections = ['scripts', 'dependencies', 'devDependencies'].filter((section) => sorted(pkg(app)[section]) !== sorted(pkg(answer)[section]));
   checks.push({ name: 'package.json のスクリプトと依存が新しい雛形と利用者の変更を合わせた内容', ok: sections.length === 0, detail: sections.join(', ') });
   const ref = (JSON.parse(read(path.join(app, 'atemplate', 'manifest.json')) ?? '{}') as { atemplateRef?: string }).atemplateRef;
   checks.push({ name: 'atemplate/manifest.json の atemplateRef が上げた先', ok: ref === to, detail: String(ref) });
@@ -187,9 +189,27 @@ async function calibrate(): Promise<number> {
   return ok ? 0 : 1;
 }
 
+/** 残した作業場所を、今の採点でもう一度採点する。エージェントは動かさない。 */
+async function regrade(out: string): Promise<number> {
+  const to = target();
+  const answer = await expected(await baseApp(), to);
+  const outcomes = (JSON.parse(readFileSync(path.join(out, 'outcomes.json'), 'utf8')) as Outcome[]).map((each) => {
+    const graded = grade(each.app, answer, to);
+    if (graded.pass !== each.grade.pass) console.error(`[regrade] ${each.arm} #${each.trial}: ${each.grade.pass ? 'pass' : 'fail'} → ${graded.pass ? 'pass' : 'fail'}`);
+    return { ...each, grade: graded };
+  });
+  writeFileSync(path.join(out, 'outcomes.regraded.json'), `${JSON.stringify(outcomes, null, 2)}\n`);
+  const arms = [...new Set(outcomes.map((each) => each.arm))];
+  const summary = `${table(outcomes, arms)}\n\n${stats(outcomes, arms)}`;
+  writeFileSync(path.join(out, 'summary.regraded.md'), `${summary}\n`);
+  console.log(summary);
+  return 0;
+}
+
 async function main(): Promise<number> {
   const { values } = parseArgs({
     options: {
+      regrade: { type: 'string' },
       arms: { type: 'string', default: 'atemplate,atemplate-no-upgrade' },
       trials: { type: 'string', default: '1' },
       model: { type: 'string', default: 'haiku' },
@@ -199,6 +219,7 @@ async function main(): Promise<number> {
     },
   });
   if (values.calibrate === true) return calibrate();
+  if (values.regrade !== undefined) return regrade(path.resolve(values.regrade));
   const to = target();
   const answer = await expected(await baseApp(), to);
   const arms = (values.arms ?? '').split(',') as Arm[];
