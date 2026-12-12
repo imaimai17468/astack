@@ -1,6 +1,6 @@
 # 工程ごとに読む公式ページ
 
-`R:` は `atemplate doctor` が出力する reactive-state のベース URL です。`U:` は Upwind のベース URL です。
+`R:` は reactive-state のベース URL で、AGENTS.md の atemplate の節にある公式の規則の URL の `docs/` までです。`U:` は Upwind のベース URL で、0.4.0 はタグにドキュメントが無いため `https://raw.githubusercontent.com/arkorlab/upwind/main/web-site/src/content/docs/` です。どちらも `atemplate doctor` が出力します。
 ページの内容は転載していません。必ず URL を開いて読みます。
 
 reactive-state の各ページには Copy prompt があります。作業がそのプロンプトに合うときはプロンプトの規則も守ります。

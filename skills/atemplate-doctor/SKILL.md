@@ -1,6 +1,6 @@
 ---
 name: atemplate-doctor
-description: reactive-state と Upwind のアプリのバージョンと構成を確認し、インストールされているバージョンに合う公式ドキュメントの raw URL を出力する。/atemplate-doctor と呼ばれたとき、作業を始める前、バージョンを上げた後に使う。
+description: reactive-state と Upwind のアプリのバージョンと構成を確認し、インストールされているバージョンに合う公式ドキュメントの raw URL を出力する。/atemplate-doctor と呼ばれたとき、バージョンを上げた後、アプリの構成や vendor・管理ファイルのずれを疑うときに使う。
 disable-model-invocation: true
 ---
 

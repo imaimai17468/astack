@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 reactive-state も Upwind も 1.0 前で、main はインストールされているバージョンより先に進んでいます。Next.js もエージェントが学習したバージョンより新しいことがあります。別のバージョンのページや記憶で書くと、存在しない API を使います。
 
-- 作業の前に `pnpm atemplate doctor` を実行し、出力された raw URL をドキュメントのベース URL にします。
+- ドキュメントのベース URL は、AGENTS.md の atemplate の節にある URL と同じコミットのものを使います。バージョンを上げた後は `pnpm atemplate doctor` で確かめます。
 - reactive-state は atemplate が固定したコミットのページを読みます。
 - Upwind 0.4.0 はタグにドキュメントが無いので main を読み、Next release の印が付いた節は使いません。
 - Next.js は `node_modules/next/dist/docs/` を読みます（Next.js が AGENTS.md に書く規則）。

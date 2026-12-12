@@ -12,9 +12,9 @@ atemplate-mode には pstack の poteto-mode に追加するものだけを書�
 
 ## 始める前に
 
-1. `pnpm atemplate doctor` を実行します。FAIL があれば修正します。修正できないものはオペレーターに伝えて作業を中断します。
-2. doctor が見つけた poteto-mode の SKILL.md を全部読みます。以降はその規則で進めます。
-3. doctor が出力した raw URL をドキュメントのベース URL にします。以下の `R:` は reactive-state のベース URL、`U:` は Upwind のベース URL です。記憶や別のバージョンのページで書きません。
+1. poteto-mode の SKILL.md（アプリの `.claude/skills/poteto-mode/SKILL.md`）を全部読みます。以降はその規則で進めます。
+2. ドキュメントはインストールされているバージョンのページから読みます。以下の `R:` は reactive-state のベース URL で、AGENTS.md の atemplate の節にある公式の規則の URL の `docs/` までです。`U:` は Upwind のベース URL です（[references/official-docs.md](references/official-docs.md)）。記憶や別のバージョンのページで書きません。
+3. `pnpm atemplate doctor` は、バージョンを上げた後、アプリの構成や vendor・管理ファイルのずれを疑うときに実行します。作業に関係する FAIL を修正します。
 
 ## 規則
 
@@ -32,7 +32,7 @@ poteto-mode の Non-negotiables に次を追加します。
 
 | 変えたもの | 通す検証 |
 | -- | -- |
-| どれでも | `pnpm atemplate doctor`、`pnpm atemplate ready`（`pnpm check`、ビルド、`atemplate verify`、`atemplate verify formal`） |
+| どれでも | `pnpm atemplate ready`（`pnpm check`、ビルド、`atemplate verify`、`atemplate verify formal`） |
 | state、setter、表示するもの | `atemplate verify two-users` |
 | 権限の判断、サーバー部、サーバー操作 | `atemplate verify matrix`、`pnpm mutation`、`pnpm oracles`、形式検証 |
 | ブラウザで動くモジュール、環境変数、共有モジュール | `atemplate verify bundle` |
