@@ -13,17 +13,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24.15.0
       # ローカルでは run.ts が mise で temurin-21 を入れる。CI では setup-java で同じ版を PATH に置く。
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
       # tla2tools.jar と reactive-state の checkout を残す。中身は run.ts が sha256 とコミットで固定している。
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.cache/atemplate-formal
           key: atemplate-formal-${{ hashFiles('formal/src/tools.ts', 'formal/src/reactive-state.ts') }}

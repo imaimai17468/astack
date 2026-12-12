@@ -13,21 +13,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: echo "APP=$RUNNER_TEMP/app" >> "$GITHUB_ENV"
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24.15.0
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.cache/atemplate
           key: vendor-${{ hashFiles('template/atemplate/stack.json') }}
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.cache/atemplate-formal
           key: atemplate-formal-${{ hashFiles('formal/src/tools.ts') }}
@@ -87,7 +87,7 @@ jobs:
           git -c user.name=ci -c user.email=ci@localhost commit -q --allow-empty -m "push の確認"
           if git push -q "$RUNNER_TEMP/remote.git" HEAD:refs/heads/main; then echo "記録が無いのに push できた"; exit 1; fi
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: template-evidence
           path: |
