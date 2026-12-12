@@ -2,7 +2,7 @@
 
 **表が先、コードが後です。**
 
-1. `pnpm atemplate doctor` を通し、`R:concepts/reactive-components.md` と `R:concepts/authorization.md` を読みます。
+1. `R:concepts/reactive-components.md` と `R:concepts/authorization.md` を読みます。
 2. 権限マトリクスを先に書きます。`.atemplate/verify.json` の `matrix` に、コンポーネントごとに全員の `none` `read` `write` を書きます。同じ表を `src/domain/*.oracle.test.ts` の表にも書きます。
 3. 2 人 × 2 タブの期待を `twoUsers` に書きます。書く人、届く人、届かない人です。
 4. pstack の **architect** で形を決めます。`atemplate/rules/reactive.md` の「値をどこに持つか」と「state の粒度」で判断します。

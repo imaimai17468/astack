@@ -3,7 +3,7 @@
 - pstack の worker.md の規則も守ります。kickoff の 1 行目にその場所があります。
 - このファイルのあるフォルダを `<atemplate>` とします。CLI はアプリの `pnpm atemplate` です。
 - エージェントを起動するときは kickoff の 1 行目を pstack の worker.md、2 行目を `Read <atemplate>/worker.md before anything else.` にします。`<atemplate>` は絶対パスにします。
-- ドキュメントは `atemplate doctor --app <アプリ>` が出力する raw URL から読みます。記憶で書きません。
+- ドキュメントは、AGENTS.md の atemplate の節にある URL と同じコミットのページから読みます。記憶で書きません。
 - `.reactive.tsx` の権限チェックは最初の `useReactiveState` の前に置きます。setter を使うコンポーネントは書く権限を確認します。
 - サーバー操作の権限チェックは `db.transaction` の中に置きます。
 - `.reactive/` と生成されたルート `api/reactive-state/[...path]/route.ts` を手で編集しません。
